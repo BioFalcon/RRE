@@ -11,13 +11,14 @@ maxIdentity=auto
 curationIdentityExp=1.4
 curationGapExp=0.3
 curationMaxThresh=0.1
+curationMinCoverage=0.3
 anchorLength=500
 anchorSpan=300
 anchorMinRatio=0.2
 anchorMinCopies=5
 anchorMaxJump=3
 
-while getopts "i:l:r:c:t:e:g:h:x:o:C:O:s:m:p:S:R:F:T:P:V:M:K:W:B:Q:N:D:A:Y:X:U:I:J:Z:L:" opt
+while getopts "i:l:r:c:t:e:g:h:x:o:C:O:s:m:p:S:R:F:T:P:V:M:K:W:B:Q:N:D:A:Y:X:U:I:J:Z:L:E:" opt
 do
    case "$opt" in
       i ) RepeatID="$OPTARG" ;;
@@ -48,6 +49,7 @@ do
       A ) curationIdentityExp="$OPTARG" ;;
       Y ) curationGapExp="$OPTARG" ;;
       X ) curationMaxThresh="$OPTARG" ;;
+      E ) curationMinCoverage="$OPTARG" ;;
       U ) anchorLength="$OPTARG" ;;
       I ) anchorSpan="$OPTARG" ;;
       J ) anchorMinRatio="$OPTARG" ;;
@@ -607,7 +609,7 @@ while [ ${Family} -lt ${NumFamilies} ];do
 
             #Curate 
             ##Calculate MinCoverage threshold
-            MinCoverageThresh=$( grep -c ">" ./Round_${CurrRound}/04_CurrentConsensi.${LowerCase}.Round${CurrRound}.Extended.fa.aln | awk '{if($1>10){print int($1*0.30)}else{print 2}}')
+            MinCoverageThresh=$( grep -c ">" ./Round_${CurrRound}/04_CurrentConsensi.${LowerCase}.Round${CurrRound}.Extended.fa.aln | awk -v f=${curationMinCoverage} '{if($1>10){m=int($1*f); print (m<2?2:m)}else{print 2}}')
 
             python3 ../Staging/${CurateScript} \
                     --input ./Round_${CurrRound}/04_CurrentConsensi.${LowerCase}.Round${CurrRound}.Extended.fa.aln \

@@ -39,6 +39,7 @@ def helpMessage() {
   --curationIdentityExp   Column score: (1-entropy)^IdentityExp * (1-gaps)^GapExp (default:1.4)
   --curationGapExp        (default:0.3)
   --curationMaxThresh     Cap on the column-score threshold (default:0.1)
+  --curationMinCoverage   Min. fraction of the copies with a base for a column to be kept (default:0.3)
   --anchorLength          Anchored stop rule: model bases searched with the new bases (default:500)
   --anchorSpan            Anchor bases next to the new bases that copies must span (default:300)
   --anchorMinRatio        Min. fraction of anchored copies continuing; 0 disables (default:0.2)
@@ -107,6 +108,7 @@ params.refineIterations            = 8      //Max. iterations of the final genom
 params.curationIdentityExp        = 1.4    //AncientMode alignment cleaning (MSACuration.py) in the extension rounds: column score is
 params.curationGapExp             = 0.3    //(1 - entropy)^curationIdentityExp * (1 - gap fraction)^curationGapExp,
 params.curationMaxThresh          = 0.1    //and the threshold used to filter columns is capped at curationMaxThresh
+params.curationMinCoverage        = 0.3    //Columns with bases in fewer than this fraction of the copies are removed (at least 2)
 params.anchorLength              = 500    //Extension rounds: genomic copies of the model's outer anchorLength bases must
 params.anchorSpan                = 300    //continue colinearly into the new bases: of the copies spanning the anchorSpan
 params.anchorMinRatio            = 0.2    //anchor bases next to them, at least anchorMinRatio and anchorMinCopies; the

@@ -69,6 +69,9 @@ are unchanged. New command line options are listed in the README under
   for the AncientMode rounds (`--curationIdentityExp`, `--curationGapExp`,
   `--curationMaxThresh`). AncientMode now defaults to 1.4 and 0.3 (was 2 and 0.5);
   other modes keep 2 and 0.5.
+- **The minimum coverage of the alignment cleaning is an option** (`--curationMinCoverage`,
+  default 0.3, the fixed value before): columns with a base in fewer than this fraction of
+  the copies are removed (at least 2 copies).
 - **Report of the alignment cleaning.** `MSACuration.py --stats <file.json>` writes the
   column scores of the raw alignment, their density, its peaks, the valley after the first
   peak, the cap and the threshold used. Each AncientMode round writes

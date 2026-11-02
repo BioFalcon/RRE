@@ -170,12 +170,19 @@ def main():
     Aln_DF = pl.DataFrame(Aln_data)
     ##Transpose the DF
     Aln_DF = Aln_DF.transpose(include_header=True)
-    
-    ##########Calculate Gaps and Bits of the raw alignment
+
+    ##########Remove gappy columns first: only columns with bases in at least MinCoverage copies are scored
     print("Step 2: Removimg gappy positions")
+    RawColumns = Aln_DF.shape[1] - 1
+    ColGaps = (Aln_DF[:, 1:].to_numpy() == "-").sum(axis=0)
+    toKeep = np.where(ColGaps < Aln_DF.shape[0] - MinCoverage)[0]
+    Aln_DF = Aln_DF[:, [0] + (toKeep + 1).tolist()]
+
+    ##########Calculate Gaps and Bits of the columns left
     Bits, Gaps = BitGap_Calc(Aln_DF)
     #Column scores of the raw alignment and how they were cut, for the report of the run (--stats)
-    Stats = {"sequences": Aln_DF.shape[0], "columns": len(Bits), "identity_exp": IdentityExp, "gap_exp": GapExp,
+    Stats = {"sequences": Aln_DF.shape[0], "columns_raw": RawColumns, "columns": len(Bits),
+             "identity_exp": IdentityExp, "gap_exp": GapExp,
              "max_thresh": MaxThresh, "min_coverage": MinCoverage, "first_peak": FirstPeak,
              "scores": [round(float(x), 4) for x in Bits],
              "gap_fraction": [round(x/Aln_DF.shape[0], 4) for x in Gaps],

@@ -73,7 +73,7 @@ def Cut(Stats):
 
 def WriteTSV(Attempts, Out):
     Cols = ["side", "family", "round", "retry", "status", "dir", "sequences", "columns", "mode", "peaks", "selected_peak",
-            "valley", "valley_found", "cap", "threshold", "cap_reached", "columns_after_windows", "columns_kept"]
+            "valley", "valley_found", "cap", "threshold", "cap_reached", "columns_after_windows", "columns_kept", "columns_raw"]
     with open(Out, "w") as F:
         F.write("\t".join(Cols) + "\n")
         for a in Attempts:
@@ -82,7 +82,7 @@ def WriteTSV(Attempts, Out):
                    S["mode"], ",".join(str(p) for p in S.get("peaks", [])) or "NA",
                    C["peak"] if C else "NA", C["valley"] if C else "NA", C["valley_found"] if C else "NA",
                    S["max_thresh"], C["threshold"] if C else "NA", C["cap_reached"] if C else "NA",
-                   C["columns_after_windows"] if C else "NA", C["columns_kept"] if C else "NA"]
+                   C["columns_after_windows"] if C else "NA", C["columns_kept"] if C else "NA", S.get("columns_raw", "NA")]
             F.write("\t".join(str(x) for x in Row) + "\n")
 
 def StyleAxis(Ax):
@@ -174,7 +174,12 @@ def AttemptPanel(Ax, a):
     Ax.set_xlim(-0.05, min(1.0, max(0.5, High + 0.1)))
     Title = Label(a) + ("  (failed)" if a["status"] == "failed" else "")
     Ax.set_title(Title, loc="left", fontsize=8.5, color=FailColor if a["status"] == "failed" else Ink)
-    if C:
+    if C and "columns_raw" in S:
+        #the gap filter runs first, the score then cuts the columns left
+        Note = "%d seqs, %d cols\n%d after gaps, kept %d by score\nvalley %.2f%s, used %.2f" % (
+            S["sequences"], S["columns_raw"], S["columns"], C["columns_kept"], C["valley"],
+            "" if C["valley_found"] else " (none before 0.5)", C["threshold"])
+    elif C:
         Note = "%d seqs, %d cols\nkept %d by score, %d by gaps\nvalley %.2f%s, used %.2f" % (
             S["sequences"], S["columns"], C["columns_after_windows"], C["columns_kept"], C["valley"],
             "" if C["valley_found"] else " (none before 0.5)", C["threshold"])

@@ -72,6 +72,11 @@ are unchanged. New command line options are listed in the README under
 - **The minimum coverage of the alignment cleaning is an option** (`--curationMinCoverage`,
   default 0.3, the fixed value before): columns with a base in fewer than this fraction of
   the copies are removed (at least 2 copies).
+- **The gap filter of the alignment cleaning runs first.** `MSACuration.py` removes the
+  columns with bases in fewer than `MinCoverage` copies before it scores the columns, so the
+  column-score density, its valley and the threshold come from the columns that can be kept.
+  Before, columns with one or two bases scored high (zero entropy) and formed a peak above
+  the noise. This applies wherever `MSACuration.py` is used.
 - **Report of the alignment cleaning.** `MSACuration.py --stats <file.json>` writes the
   column scores of the raw alignment, their density, its peaks, the valley after the first
   peak, the cap and the threshold used. Each AncientMode round writes

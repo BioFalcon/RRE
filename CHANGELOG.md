@@ -62,7 +62,10 @@ are unchanged. New command line options are listed in the README under
   side stops at the second such round in a row.
 - **Jump guard.** When the anchored copies rise above `--anchorMaxJump` times the
   lower count of the previous two rounds, the edge has moved into a more abundant
-  neighbouring repeat: the round is discarded and the side stops.
+  neighbouring repeat: the round is discarded and the side stops. The first round of a
+  side is not a baseline: its anchor is the seed's edge, which may not match the genomic
+  copies (CR1_Mam's last ~24 bases), so it can count too few anchored copies and make the
+  next rounds look like a jump.
 - **Alignment cleaning is tunable.** `MSACuration.py` scores columns as
   `(1 - entropy)^a * (1 - gap fraction)^g` with a capped threshold; `a`, `g` and the cap
   are now options (`--identityExp`, `--gapExp`, `--MaxThresh`) and pipeline parameters

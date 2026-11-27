@@ -395,6 +395,7 @@ while [ ${Family} -lt ${NumFamilies} ];do
         #and the number of copies of the model edge in each round
         AnchoredLowStreak=0
         AnchoredHistory=""
+        AnchoredFirst=True
 
         #Main loop
         while [ ${BreakNow} == "False" ] && [ ${SkipRounds} == "No" ];do
@@ -710,9 +711,12 @@ while [ ${Family} -lt ${NumFamilies} ];do
                 AnchoredCopies=$( awk '$1=="ANCHORED"{print $2}' ${AnchoredPrefix}.txt )
                 echo -e "\nAnchored support: $( tr '\n' ' ' < ${AnchoredPrefix}.txt)of ${ExtendedSize} new bases"
                 #A jump in the copies of the model edge (more than anchorMaxJump times the lower count of the
-                #two previous rounds) means the edge now lies in a more abundant neighbouring repeat
+                #two previous rounds) means the edge now lies in a more abundant neighbouring repeat.
+                #The first measurement of a side is not a baseline: its anchor is the seed's edge, whose last
+                #bases may not match the genomic copies and misplace the new bases (too few anchored copies)
                 AnchoredLowest=$( echo ${AnchoredHistory} | tr ' ' '\n' | tail -2 | sort -n | head -1 )
-                AnchoredHistory="${AnchoredHistory} ${AnchoredCopies}"
+                [[ ${AnchoredFirst} == "True" ]] || AnchoredHistory="${AnchoredHistory} ${AnchoredCopies}"
+                AnchoredFirst=False
                 if [[ $( echo ${AnchoredHistory} | wc -w ) -ge 3 ]] && [[ ${AnchoredCopies} -ge 20 ]] && \
                     awk -v c=${AnchoredCopies} -v l=${AnchoredLowest} -v j=${anchorMaxJump} 'BEGIN{exit !(c > j*l)}';then
                     echo -e "\nCopies of the model edge jump from ${AnchoredLowest} to ${AnchoredCopies}: a more abundant repeat next to this one"

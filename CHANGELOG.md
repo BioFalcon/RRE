@@ -136,6 +136,8 @@ are unchanged. New command line options are listed in the README under
   `Type=LTR`, which RepeatModeler2-style names (`#LTR/...`) and AncientMode names
   (`ID#<#=GF TP>`) do not, so in practice it rarely removed anything.
 - `--maxRounds` defaults to 50 rounds per side (was 30).
+- With `--refineIterations 0`, the `RRE_Refinement` step only copies the merged model and
+  requests 1 CPU, 2 GB and 30 min instead of the refinement's 8 CPUs, 32 GB and 8 h.
 
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the

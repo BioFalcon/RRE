@@ -37,7 +37,7 @@ process RRE_Refinement {
 
     if [ ! -f ./REFINE.CHECK ];then
         #Start clean: a previous attempt may have been killed halfway
-        rm -rf ./${RepeatID}.* ./Iterations ./NOT_REFINED.txt
+        rm -rf ./${RepeatID}.* ./Iterations ./NOT_REFINED.txt ./SEED_ONLY.txt
         Reason=""
 
         if [ ${params.refineIterations} -eq 0 ];then
@@ -75,13 +75,18 @@ process RRE_Refinement {
 
         #Not refined: the merged model is the final one
         if [ -n "\${Reason}" ];then
-            echo "\${Reason}; the final model is the merged model" | tee ./NOT_REFINED.txt
             rm -rf ./${RepeatID}.*
             if [ -f ../Merge/Merge.aln.fa ];then
+                echo "\${Reason}; the final model is the merged model" | tee ./NOT_REFINED.txt
                 sed "1s/.*/>${RepeatID}/" ../Merge/Merge.Consensus.fa > ./${RepeatID}.Consensus.fa
                 cp ../Merge/Merge.aln.fa ./${RepeatID}.aln.fa
+            else
+                echo "\${Reason}; there is no final model" | tee ./NOT_REFINED.txt
             fi
         fi
+
+        #Neither side extended: the final model comes from the seed alone
+        if [ -f ../Merge/SEED_ONLY.txt ];then cp ../Merge/SEED_ONLY.txt ./; fi
 
         #Make check
         > ./REFINE.CHECK

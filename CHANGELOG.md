@@ -148,6 +148,11 @@ are unchanged. New command line options are listed in the README under
   families of the seed alignment. Family selection no longer needs a family's hits to be
   next to each other in the file.
 
+- **A family that extends on neither side still gets a final model.** The seed model
+  (its match columns, every one a consensus position) becomes the merged model and is
+  refined as usual; `SEED_ONLY.txt` in `Merge/` and `FinalModel/` says so. Before,
+  `FinalModel/` held only `NOT_REFINED.txt`, which wrongly said the merged model was used.
+
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the
   edge, so up to ~50 bases per round were stitched in twice (`utils/ExtensionSize.py`).

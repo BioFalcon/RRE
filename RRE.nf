@@ -247,6 +247,7 @@ include {WorkDirPrep    } from './modules/01_Preprocessing/01_WorkDirPrep'
 include {HMMDBBuild     } from './modules/01_Preprocessing/02_HMMDBBuild'
 include {CreateNSplitHMM} from './modules/01_Preprocessing/03_CreateHMM'
 include {HMMER_Run      } from './modules/01_Preprocessing/04_HMMRun'
+include {HMMER_Import   } from './modules/01_Preprocessing/04_HMMRun'
 include {HMMSelection   } from './modules/01_Preprocessing/05_HMMSelection'
 include {FAIndex        } from './modules/01_Preprocessing/06_FAIndex'
 
@@ -465,7 +466,9 @@ workflow{
     CreateNSplitHMM(SeedAln)
 
     if ( params.hmmResults ){
-        HMMER_Results = Channel.fromPath(hmmResults)
+        ////Hits given with --hmmResults: cleaned as HMMER_Run's, only the families of the seed alignment
+        HMMER_Results = HMMER_Import( Channel.fromPath(params.hmmResults, checkIfExists: true),
+                                      CreateNSplitHMM.out.AlHMM )
     } else {
         ////Run HMMERsearch
         HMMER_Run( HMMDBBuild.out.collect(),

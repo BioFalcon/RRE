@@ -16,7 +16,7 @@ Required flags:
 
 Optional/advanced:
 - `--outDir` — output folder (default `./Results`)
-- `--hmmResults` — precomputed HMMER tblout to skip running nhmmer
+- `--hmmResults` — precomputed nhmmer hits, to skip the initial search: a raw `nhmmer --tblout` or the hit table of an earlier RRE run. Only hits with E-value ≤ `--hmmEValue` of the families in `--alnFile` are used; query names must match the `#=GF ID` of the seeds, target names the `--Genome` sequences
 - `--AncientMode` — use extension strategy for older repeats (options below)
 - `--hyperT` — enable hyperthreading flag passed to some tools
 - `--hmmerIndex` — target of every nhmmer search: `fasta` (default; the genome fasta itself, no index) or `fm` (FM-index of the genome built with `makehmmerdb`, 10 Mb blocks)
@@ -319,7 +319,7 @@ All files related to the run will be contained in the directory specified in the
 - `Results/MergingLibrary` — final polished consensus sequences and checks from the Polishing and CD-HIT steps. Results are provided in `.stk` and `.fa` formats
 
 ## Notes & tips
-- If you already have HMMER search results, provide `--hmmResults` to skip `HMMER_Run`. This saves time in case you have already ran RRE before.
+- If you already have HMMER search results, provide `--hmmResults` to skip `HMMER_Run`. This saves time in case you have already ran RRE before. A raw `nhmmer --tblout` works too.
 - If extending a custom repeat library, make sure the names in the `.fasta` and `.stk` files match. The ID in the `.stk` file is contained in the `#=GF ID` field. In the fasta file, make sure the ID is followed by a `#` character, otherwise the pipeline won't work (**IMPORTANT**)
 - If extending a model from DFAM (or other libraries that may contain very gappy alignments), we recommend running nhmmer using the HMM model provided by DFAM separately, and providing the results to RRE using the `--hmmResults` flag.
 - Modify the provided nextflow.config file to take advantage of your HPC environment. We provide some values for memory, CPUs, and walltime, but this can be modified according to the available resources. While we use `slurm` as template, other workflow managers such as `pbs` and `sge` are compatible with Nextflow.

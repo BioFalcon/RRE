@@ -142,6 +142,11 @@ are unchanged. New command line options are listed in the README under
   extension rounds, anchored support, refinement, polishing) goes straight to the genome
   fasta, or, with `fm`, to the FM-index of the genome (`makehmmerdb`, built in 10 Mb blocks)
   as before. **The default no longer builds or uses the FM-index.**
+- `--hmmResults` accepts a raw `nhmmer --tblout` (before, only the cleaned hit table of an
+  RRE run worked; a raw tblout selected no family, silently). A new step (`HMMER_Import`)
+  cleans it as `HMMER_Run` cleans its own hits, filters by `--hmmEValue`, and keeps only the
+  families of the seed alignment. Family selection no longer needs a family's hits to be
+  next to each other in the file.
 
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the

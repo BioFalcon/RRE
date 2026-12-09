@@ -109,12 +109,16 @@ are unchanged. New command line options are listed in the README under
   An iteration that loses > 10% of the hits is discarded. Ends with few copies are
   trimmed by coverage, and blocks of a younger, abundant family the extension ran into
   are cut off (`utils/ForeignBlocks.py`).
-- **The final model of each repeat is in `Results/WorkDir/<Repeat>/FinalModel/`**, next to
-  `Merge/`: `<Repeat>.hmm`, `.Consensus.fa`, `.stk` (Dfam style, match and insert columns),
-  `.aln.fa`, `.RFclean.aln.fa` (consensus columns only), `.support.tsv` and
-  `.iterations.tsv`; the files of each iteration are in `FinalModel/Iterations/`. If the
-  refinement is skipped (`--refineIterations 0`) or fails, `FinalModel/` holds the merged
-  model (`<Repeat>.Consensus.fa`, `<Repeat>.aln.fa`) and `NOT_REFINED.txt` says why.
+- **Three folders per repeat**, in `Results/WorkDir/<Repeat>/`:
+  - `Merge/`: the merge of the extension rounds only (empty if neither side extended).
+  - `FinalModel/`: the model of that merge, or of the seed if neither side extended
+    (`SEED_ONLY.txt`): `<Repeat>.hmm`, `.Consensus.fa`, `.stk` (Dfam style, match and
+    insert columns), `.aln.fa`, `.RFclean.aln.fa` (consensus columns only) and
+    `.Columns.txt`, built from its consensus columns without searching the genome
+    (`RefineModel.sh -I 0`). `NOT_REFINED.txt` says why, if there is no refined model.
+  - `RefinedModel/`: the final model refined genome-wide, only if the refinement ran and
+    succeeded: the same files plus `.support.tsv`, `.iterations.tsv` and the files of
+    each iteration in `Iterations/`.
 - **The refinement is its own process** (`RRE_Refinement`, `modules/04_OldExt/02_Refinement`),
   with its own resources (label `RRE_Refinement`: 32 GB, then 64 and 128 GB). nhmmer with
   the full-length model against the whole genome needs far more memory than the extension
@@ -148,10 +152,10 @@ are unchanged. New command line options are listed in the README under
   families of the seed alignment. Family selection no longer needs a family's hits to be
   next to each other in the file.
 
-- **A family that extends on neither side still gets a final model.** The seed model
-  (its match columns, every one a consensus position) becomes the merged model and is
-  refined as usual; `SEED_ONLY.txt` in `Merge/` and `FinalModel/` says so. Before,
-  `FinalModel/` held only `NOT_REFINED.txt`, which wrongly said the merged model was used.
+- **A family that extends on neither side still gets a final model**: the seed model (its
+  match columns, every one a consensus position), refined as usual; `SEED_ONLY.txt` in
+  `FinalModel/` says so. Before, the family had no model, and `NOT_REFINED.txt` wrongly
+  said the merged model was used.
 
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the

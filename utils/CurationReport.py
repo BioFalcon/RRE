@@ -6,7 +6,8 @@
 #Then the final model, from the alignments of its copies (consensus columns only; each copy counts only within its
 #own span, as most are fragments): depth, agreement with the consensus base, deletions and call margin along the
 #model, where copies start and end; and the same metrics, with copy divergence and length, overlaid for the merged
-#alignment (WorkDir/<Repeat>/Merge) and every refinement iteration (WorkDir/<Repeat>/FinalModel/Iterations).
+#alignment of the final model (WorkDir/<Repeat>/FinalModel: the merge of the extension, or the seed) and every
+#refinement iteration (WorkDir/<Repeat>/RefinedModel/Iterations; FinalModel/Iterations in runs before RefinedModel/).
 #Writes <out>.CurationReport.pdf, <out>.CurationRounds.tsv, <out>.RefinementColumns.tsv and <out>.FinalModelColumns.tsv
 
 import argparse
@@ -242,11 +243,21 @@ def MatchColumns(Seqs, Keep):
             Out.append(y)
     return Out
 
+def StartFiles(WorkDir):
+    #Alignment and column calls of the final model before refinement: FinalModel/<Repeat>.aln.fa and .Columns.txt
+    #(the merge of the extension, or the seed), or Merge/ in runs made before FinalModel/ held them
+    for Aln in glob.glob(os.path.join(WorkDir, "FinalModel", "*.aln.fa")):
+        if Aln.endswith(".RFclean.aln.fa"):
+            continue
+        Cols = Aln[:-len(".aln.fa")] + ".Columns.txt"
+        if os.path.isfile(Cols):
+            return Aln, Cols
+    return os.path.join(WorkDir, "Merge", "Merge.aln.fa"), os.path.join(WorkDir, "Merge", "Merge.Columns.txt")
+
 def ReadMerge(WorkDir):
-    #Merged alignment of the extension, consensus columns only (Merge.Columns.txt: the consensus base, or - for an
-    #insert column), as the refinement takes it for its iteration 0
-    Aln = os.path.join(WorkDir, "Merge", "Merge.aln.fa")
-    Cols = os.path.join(WorkDir, "Merge", "Merge.Columns.txt")
+    #Alignment of the final model before refinement, consensus columns only (Columns.txt: the consensus base, or -
+    #for an insert column), as the refinement takes it for its iteration 0
+    Aln, Cols = StartFiles(WorkDir)
     if not (os.path.isfile(Aln) and os.path.isfile(Cols)):
         return None
     Seqs = ReadFasta(Aln)
@@ -288,16 +299,18 @@ def CopyMetrics(Seqs):
             "divergence": Mismatch[Long] / Compared[Long], "span": Last - First + 1}
 
 def ReadModels(WorkDir):
-    #The merged alignment (iteration 0) and the alignment of every refinement iteration, consensus columns only
-    Iters = os.path.join(WorkDir, "FinalModel", "Iterations")
+    #The alignment before refinement (iteration 0) and the alignment of every refinement iteration, consensus columns only
+    Refined = os.path.join(WorkDir, "RefinedModel")
+    if not os.path.isdir(Refined):
+        Refined = os.path.join(WorkDir, "FinalModel")
     Files = []
-    if os.path.isfile(os.path.join(WorkDir, "Merge", "Merge.aln.fa")):
+    if os.path.isfile(StartFiles(WorkDir)[0]):
         Files.append((0, "merge"))
-    for F in sorted(glob.glob(os.path.join(Iters, "Iter*.match.aln.fa"))):
+    for F in sorted(glob.glob(os.path.join(Refined, "Iterations", "Iter*.match.aln.fa"))):
         Files.append((int(re.search(r"Iter(\d+)\.match", F).group(1)), F))
-    #The iteration kept as the final model (later ones can be discarded)
+    #The iteration kept as the refined model (later ones can be discarded)
     Final = None
-    for RF in glob.glob(os.path.join(WorkDir, "FinalModel", "*.RFclean.aln.fa")):
+    for RF in glob.glob(os.path.join(Refined, "*.RFclean.aln.fa")):
         for It, F in Files:
             if F.endswith(".match.aln.fa") and filecmp.cmp(RF, F, shallow=False):
                 Final = It
@@ -309,14 +322,17 @@ def ReadModels(WorkDir):
         M = CopyMetrics(Seqs)
         M.update({"iteration": It, "final": It == Final})
         Out.append(M)
-    #Not refined: the merged model is the final model
+    #Not refined: the model before refinement is the final model
     if Out and Final is None and len(Out) == 1:
         Out[0]["final"] = True
+    Seed = os.path.isfile(os.path.join(WorkDir, "FinalModel", "SEED_ONLY.txt"))
+    for M in Out:
+        M["seed"] = Seed
     return Out
 
 def IterName(d):
     if d["iteration"] == 0:
-        return "merged alignment" + (" (final model)" if d["final"] else "")
+        return ("seed alignment" if d.get("seed") else "merged alignment") + (" (final model)" if d["final"] else "")
     return "iteration %d%s" % (d["iteration"], " (final model)" if d["final"] else "")
 
 def Summary(d):

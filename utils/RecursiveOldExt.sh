@@ -920,16 +920,11 @@ if [ ! -f ./MERGE.GOOD.CHECK ];then
         for File in ../Right/Family_00/${HighestRound}/07_CurrentConsensi.Right*Extended.Curated.Columns.txt;do [ -f ${File} ] && cp ${File} ./Merge.Columns.txt; done
         cp ../Right/Family_00/${HighestRound}/07_CurrentConsensi.Right*Extended.Curated.Consensus.fa \
             ./Merge.Consensus.fa
-    elif [ -f ../Central/Family_00/Final/FinalConsensi.aln.fa ];then
-        ##Neither side extended: the seed is the merged model (its match columns, every one a consensus position)
-        echo "Neither side extended: the seed model is the merged model" | tee ./SEED_ONLY.txt
-        cp ../Central/Family_00/Final/FinalConsensi.aln.fa ./Merge.aln.fa
-        cp ../Central/Family_00/Final/FinalConsensi.consensus.fa ./Merge.Consensus.fa
-        grep -v ">" ./Merge.Consensus.fa | tr -d '\n' | tr 'acgtn' 'ACGTN' > ./Merge.Columns.txt
-        echo >> ./Merge.Columns.txt
     fi
 
-    #The merged model is refined genome-wide in its own step (RRE_Refinement)
+    #Merge/ holds the merge of the extension rounds only (nothing if neither side extended). The final model
+    #(FinalModel/: this merge, or the seed if there is none) and its refinement (RefinedModel/) are made in the
+    #next step (RRE_Refinement)
 
     #Make check
     > ./MERGE.GOOD.CHECK

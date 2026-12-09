@@ -22,7 +22,8 @@
 #   -o  Output prefix
 #   -n  Model name (Default: basename of the output prefix)
 #   -t  CPUs (Default: 1)
-#   -I  Max. number of iterations (Default: 8)
+#   -I  Max. number of iterations (Default: 8). 0: only the model of the starting alignment, without searching
+#       the genome (-d and -g are then not needed; writes the .hmm, .Consensus.fa, .stk, .aln.fa and .RFclean.aln.fa)
 #   -E  Max. E-value of a hit (Default: 1e-5)
 #   -X  Max. number of hits used to build the model, best scoring first (Default: 2000, as Dfam seeds)
 #   -L  Min. length of a hit (Default: 50)
@@ -79,7 +80,7 @@ while getopts "a:d:g:o:n:t:I:E:X:L:Q:T:D:G:C:R:W:" opt;do
     esac
 done
 
-if [ -z "${Aln}" ] || [ -z "${Database}" ] || [ -z "${Genome}" ] || [ -z "${Out}" ];then
+if [ -z "${Aln}" ] || [ -z "${Out}" ] || ( [ ${Iterations} -gt 0 ] && ( [ -z "${Database}" ] || [ -z "${Genome}" ] ) );then
     sed -n '2,/^$/p' $0 | sed 's/^#//'
     exit 1
 fi
@@ -133,6 +134,39 @@ fi
 hmmbuild --hand --dna --cpu ${CPU} --seed 1992 --fragthresh 1.0 --maxinsertlen 10 --eentexp -n ${Name} \
     ${Work}/Iter00.hmm ${Work}/Iter00.stk > /dev/null || { Status=$?; echo "hmmbuild failed on the starting alignment"; exit ${Status}; }
 hmmemit -c ${Work}/Iter00.hmm > ${Work}/Iter00.Consensus.fa
+
+#-I 0: the model of the starting alignment only, without searching the genome
+if [ ${Iterations} -eq 0 ];then
+    cp ${Work}/Iter00.hmm ${Out}.hmm
+    sed "1s/.*/>${Name}/" ${Work}/Iter00.Consensus.fa > ${Out}.Consensus.fa
+    cp ${Work}/Iter00.stk ${Out}.stk
+    [ "$(realpath ${Aln})" == "$(realpath -m ${Out}.aln.fa)" ] || cp ${Aln} ${Out}.aln.fa
+    #Match (consensus) columns only, from the #=GC RF line
+    python3 - ${Out}.stk > ${Out}.RFclean.aln.fa <<'EOF'
+import sys
+Seqs, Order, RF = {}, [], ""
+for line in open(sys.argv[1]):
+    line = line.rstrip("\n")
+    if not line or line.startswith("//") or line.startswith("# STOCKHOLM"):
+        continue
+    if line.startswith("#=GC RF"):
+        RF += line.split()[-1]
+    elif not line.startswith("#"):
+        n, s = line.split()[:2]
+        if n not in Seqs:
+            Seqs[n] = []; Order.append(n)
+        Seqs[n].append(s)
+Keep = [j for j, c in enumerate(RF) if c not in ".-~_"]
+for n in Order:
+    s = "".join(Seqs[n])
+    Row = "".join(s[j] for j in Keep).upper().replace(".", "-")
+    if Row.strip("-"):
+        print(">" + n + "\n" + Row)
+EOF
+    echo "Model of the starting alignment: ${Out}.hmm ($(grep "^LENG" ${Out}.hmm | awk '{print $2}') match states, $(grep -c ">" ${Out}.RFclean.aln.fa) sequences)"
+    exit 0
+fi
+
 echo -e "iteration\thits\tused\tcopies\tmatch_columns\tcoverage_trimmed\tconsensus_length\thit_gain\tconsensus_change\tdrift_from_iter1" > ${Out}.iterations.tsv
 echo -e "0\tNA\tNA\tNA\t$(grep "^LENG" ${Work}/Iter00.hmm | awk '{print $2}')\tNA\t$(grep -v ">" ${Work}/Iter00.Consensus.fa | tr -d '\n' | wc -c)\tNA\tNA\tNA" >> ${Out}.iterations.tsv
 PrevHits=0

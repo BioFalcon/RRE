@@ -130,6 +130,12 @@ are unchanged. New command line options are listed in the README under
 - New `examples/AncientExtension/OldhAT1.Truncated.stk`: the Dfam OldhAT1 seed cut to
   positions 2000-2399, the short seed used to develop these changes (turtle genome).
 
+### All workflows
+- **No LTR filter in the family selection (`HMMSelection`).** Every family with at least
+  10 genome hits is extended. The filter removed families whose consensus name contained
+  `Type=LTR`, which RepeatModeler2-style names (`#LTR/...`) and AncientMode names
+  (`ID#<#=GF TP>`) do not, so in practice it rarely removed anything.
+
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the
   edge, so up to ~50 bases per round were stitched in twice (`utils/ExtensionSize.py`).

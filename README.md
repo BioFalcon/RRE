@@ -10,7 +10,7 @@ Recursive Repeat Extender (RRE) is a Nextflow DSL2 pipeline for extending and po
 ## Inputs
 Required flags:
 - `--Genome` — genome FASTA
-- `--consensus` — consensus sequences FASTA (e.g. RepeatModeler2 output). Note that RRE expects sequence names to list the family classification after a `#` character (e.g. `>rnd-1_family-101#LTR`. By default, RRE avoids extending solo LTRs). Not used with `--AncientMode`, which takes each family's consensus from its seed alignment.
+- `--consensus` — consensus sequences FASTA (e.g. RepeatModeler2 output). Note that RRE expects sequence names to list the family classification after a `#` character (e.g. `>rnd-1_family-101#LTR`). Not used with `--AncientMode`, which takes each family's consensus from its seed alignment.
 - `--alnFile` — seed alignments in Stockholm (`.stk`) alignment format. Note that sequence names must match the entries in the `--consensus` file.
 - `--workflow` — either `RRE` or `HEEA`
 

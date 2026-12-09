@@ -469,8 +469,7 @@ workflow{
         HMMER_Results = HMMER_Run.out.collectFile(name:"HMMER_Results.txt")
     }
 
-    HMMSelection(HMMER_Results,
-                 consensus.collect() )
+    HMMSelection(HMMER_Results)
     
     ////Create fai index for posterior runs
     FAIndex(Genome)

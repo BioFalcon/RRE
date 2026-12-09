@@ -19,6 +19,7 @@ Optional/advanced:
 - `--hmmResults` — precomputed HMMER tblout to skip running nhmmer
 - `--AncientMode` — use extension strategy for older repeats (options below)
 - `--hyperT` — enable hyperthreading flag passed to some tools
+- `--hmmerIndex` — target of every nhmmer search: `fasta` (default; the genome fasta itself, no index) or `fm` (FM-index of the genome built with `makehmmerdb`, 10 Mb blocks)
 
 Key parameters (current defaults from `RRE.nf`):
 - `--extension` 250 (bases added each round)

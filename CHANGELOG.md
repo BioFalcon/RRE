@@ -138,6 +138,10 @@ are unchanged. New command line options are listed in the README under
 - `--maxRounds` defaults to 50 rounds per side (was 30).
 - With `--refineIterations 0`, the `RRE_Refinement` step only copies the merged model and
   requests 1 CPU, 2 GB and 30 min instead of the refinement's 8 CPUs, 32 GB and 8 h.
+- New `--hmmerIndex fasta|fm` (default `fasta`): every nhmmer search (family selection,
+  extension rounds, anchored support, refinement, polishing) goes straight to the genome
+  fasta, or, with `fm`, to the FM-index of the genome (`makehmmerdb`, built in 10 Mb blocks)
+  as before. **The default no longer builds or uses the FM-index.**
 
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the

@@ -22,6 +22,8 @@ def helpMessage() {
   --maxExtensionSize     Maximum size for the extension to be considered  (default:25000)
                          NOTE:In recursive extension, this limit only applies to each side separately
   --hyperT               Activate Hyperthreading (off by default)
+  --hmmerIndex           Target of every nhmmer search: 'fm' (FM-index of the genome, built with makehmmerdb)
+                         or 'fasta' (the genome fasta itself) (default:fasta)
   --alnFile         Alignment file of the consensus sequences in stockholm format.
   --maxRounds           Maximum number of rounds for the recursive extension (default:50)
 
@@ -70,6 +72,7 @@ params.extension                   = 250
 params.workflow                    = ""
 params.help                        = ""
 params.h                           = ""
+params.hmmerIndex                  = "fasta" //Target of every nhmmer search: fm (makehmmerdb FM-index) or fasta (the genome fasta)
 params.maxExtensionSize            = 25000
 params.hyperT                      = ""
 params.alnFile                     = ""
@@ -149,6 +152,8 @@ if ( !params.Genome){
     exit 1, helpMessage() + "--workflow not specified !!!"
 } else if ( params.workflow != "RRE" && params.workflow != "HEEA" ){
     exit 1, helpMessage() + "--workflow must be either 'RRE' or 'HEEA' !!!"
+} else if ( params.hmmerIndex != "fm" && params.hmmerIndex != "fasta" ){
+    exit 1, helpMessage() + "--hmmerIndex must be either 'fm' or 'fasta' !!!"
 } else if ( params.rfAll && params.rfFromOccupancy ){
     exit 1, helpMessage() + "--rfAll and --rfFromOccupancy are alternatives, use only one !!!"
 } else if ( (params.rfAll || params.rfFromOccupancy) && !params.AncientMode ){
@@ -220,6 +225,7 @@ log.info "Output path                : ${params.outDir}"
 log.info "Extension size             : ${params.extension}"
 log.info "Output path                : ${params.outDir}"
 log.info "Maximum extension size     : ${params.maxExtensionSize}"
+log.info "HMMER search target        : ${params.hmmerIndex == "fasta" ? "genome fasta" : "FM-index of the genome"}"
 log.info "============================================================="
 log.info "Running the pipeline with the following hardcoded parameters:"
 log.info "Curation script path       : ${CurateScript}"

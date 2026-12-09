@@ -135,6 +135,7 @@ are unchanged. New command line options are listed in the README under
   10 genome hits is extended. The filter removed families whose consensus name contained
   `Type=LTR`, which RepeatModeler2-style names (`#LTR/...`) and AncientMode names
   (`ID#<#=GF TP>`) do not, so in practice it rarely removed anything.
+- `--maxRounds` defaults to 50 rounds per side (was 30).
 
 ### Fixes
 - Extension size was overcounted when the previous consensus aligned poorly at the

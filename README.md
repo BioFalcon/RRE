@@ -23,7 +23,7 @@ Optional/advanced:
 Key parameters (current defaults from `RRE.nf`):
 - `--extension` 250 (bases added each round)
 - `--maxExtensionSize` 25000
-- `--maxRounds` 30 (recursive rounds)
+- `--maxRounds` 50 (recursive rounds)
 - `--maxCentralRounds` 1 (central extension rounds; AncientMode has none)
 - `--maxFamilies` 10 (per repeat family)
 - `--SampleSeqs` 25 (sequences sampled per round)

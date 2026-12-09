@@ -23,7 +23,7 @@ def helpMessage() {
                          NOTE:In recursive extension, this limit only applies to each side separately
   --hyperT               Activate Hyperthreading (off by default)
   --alnFile         Alignment file of the consensus sequences in stockholm format.
-  --maxRounds           Maximum number of rounds for the recursive extension (default:30)
+  --maxRounds           Maximum number of rounds for the recursive extension (default:50)
 
   AncientMode (--AncientMode; see README.md and CHANGELOG.md):
   --rfAll                 Seed without #=GC RF: every column with a residue is a match column
@@ -73,7 +73,7 @@ params.h                           = ""
 params.maxExtensionSize            = 25000
 params.hyperT                      = ""
 params.alnFile                     = ""
-params.maxRounds                   = 30  
+params.maxRounds                   = 50  
 params.maxFamilies                 = 10
 params.SampleSeqs                  = 25
 

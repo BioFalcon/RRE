@@ -296,13 +296,17 @@ def main():
                     PlotsLoop.append( plt.figure() )
                     PlotsLoop[idx], axs = plt.subplots(nrows=len(StepWindow)+1, ncols=1, figsize=(16, 8), sharey=True,sharex=True)
                     axs[0].plot(range(0,len(Bits_Sliding)), Bits_Sliding, color="#4a74f0")
+                #The valley after the peak; not found if the density never rises again before 0.5. A peak at
+                #0.5 or above (index 100 of the grid) has no position left to search: no valley, as when the
+                #density never rises again (the loop variable used to stay unset there)
+                posSlope = min(SelectedPeaks[idx], 99)
+                ValleyFound = False
                 for posSlope in range( SelectedPeaks[idx] , 100):
                     if Slope[posSlope] > 0:
+                        ValleyFound = True
                         break
                 posSlopePos = [x/100 for x in range(-50,100)][posSlope]
-                #The valley after the peak; not found if the density never rises again before 0.5
                 Valley = posSlopePos
-                ValleyFound = bool(Slope[posSlope] > 0)
                 # Failsafe: cap the actual filtering threshold (Default: 0.1)
                 posSlopePos = min(posSlopePos, MaxThresh)
                 for idx2, CurrWindow in enumerate(StepWindow):

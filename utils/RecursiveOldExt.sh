@@ -409,6 +409,10 @@ while [ ${Family} -lt ${NumFamilies} ];do
             RetryLevel=$(cat ./Round_${PrevRound}/NextRetryLevel 2>/dev/null || echo 0)
             RetrySettings ${RetryLevel}
             RoundFailed=False
+            #The anchored-support outcome of this round only: a round that fails before that test (too few copies,
+            #no model) must not stop the side with the flag of an earlier round or of the other side
+            AnchoredEnd=False
+            AnchoredStop=False
             echo -e "\n${LowerCase} round ${CurrRound}: retry level ${RetryLevel} (flank ${RoundExt}, ${RoundSample} copies, bits > ${RoundMinBits})"
 
             #HMMER Search
@@ -451,10 +455,14 @@ while [ ${Family} -lt ${NumFamilies} ];do
             awk -v Side=${LowerCase} '{OFS="\t"}{ 
             FragLen=int( 1.10 * ($3 - $2) );
             if (Side == "Left"){
-                    if( $10 == "+"){print $7,$8,$8 + FragLen,".",$11,$10}else{print $7,$8 - FragLen,$8,".",$11,$10}
+                    if( $10 == "+"){s=$8; e=$8 + FragLen}else{s=$8 - FragLen; e=$8}
             } else {
-                    if( $10 == "+"){print $7,$9 - FragLen,$9,".",$11,$10}else{print $7,$9,$9 + FragLen,".",$11,$10}
+                    if( $10 == "+"){s=$9 - FragLen; e=$9}else{s=$9; e=$9 + FragLen}
             }
+            #A hit near the start of its contig: a negative start makes bedtools slop stop reading (the hits
+            #after it are lost). Ends past the contig are cut by bedtools slop -g
+            if (s < 0) s = 0;
+            print $7,s,e,".",$11,$10
             }'  > ./Round_${CurrRound}/00_CurrentConsensi.${LowerCase}.Round${CurrRound}.Raw.bed
 
             #Extend the sequences to be aligned

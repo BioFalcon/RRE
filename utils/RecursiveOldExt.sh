@@ -558,7 +558,13 @@ while [ ${Family} -lt ${NumFamilies} ];do
                 -b ./Round_${PrevRound}/02_CurrentConsensi.${LowerCase}.Round${PrevRound}.Extended.bed \
                 -v >> ./Round_${CurrRound}/02_Temp.bed
 
-            cp ./Round_${CurrRound}/02_Temp.bed ./Round_${CurrRound}/02_CurrentConsensi.${LowerCase}.Round${CurrRound}.Extended.bed
+            #Keep every copy inside its contig: the cross-check moves a start or end by the flank size, which can
+            #pass a contig end for a copy near it (e.g. a start of -75 on a short contig). bedtools rejects such a
+            #record in every later round (and in the other side, which starts from this file), so that side stops
+            awk -v OFS="\t" 'NR==FNR{len[$1]=$2; next}
+                { if ($2 < 0) $2 = 0; if (($1 in len) && $3 > len[$1]) $3 = len[$1]; if ($3 > $2) print }' \
+                ../Staging/${GenomeIndex} ./Round_${CurrRound}/02_Temp.bed \
+                > ./Round_${CurrRound}/02_CurrentConsensi.${LowerCase}.Round${CurrRound}.Extended.bed
             
             #Get fasta sequences
             bedtools getfasta \

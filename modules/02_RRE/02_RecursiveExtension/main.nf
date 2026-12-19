@@ -1,5 +1,6 @@
 process RRE_RecursiveExtension {
     label "RRE_Extension"
+    tag "${RepeatID}"
 
     input:
     tuple val(RepeatID),file(CentralCHECK)

@@ -1,26 +1,23 @@
-process RRE_Refinement {
-    label "RRE_Refinement"
+process RRE_FinalModel {
+    label "RRE_FinalModel"
+    tag "${RepeatID}"
 
     input:
     tuple val(RepeatID), path(MergeCHECK)
-    path(HMMRDB)
-    path(GenomeIndex)
-    path(Genome)
     path(outDir)
     path(RefineScript)
 
     output:
-    tuple val(RepeatID), path("REFINE.CHECK")
+    tuple val(RepeatID), path("REFINE.CHECK"), emit: Check
+    tuple val(RepeatID), path("ladder/${RepeatID}.stk"), path("ladder/${RepeatID}.hmm"), path("seed/${RepeatID}.stk"), optional: true, emit: Model
 
     script:
     """
-    #Final model of the repeat (AncientMode), next to Merge/ (the merge of the extension rounds):
+    #Final model of the repeat before refinement (AncientMode), next to Merge/ (the merge of the extension rounds):
     #  FinalModel/    the model of the merge, or of the seed if neither side extended (SEED_ONLY.txt).
     #                 NOT_REFINED.txt says why there is no refined model, if there is none
-    #  RefinedModel/  the final model refined genome-wide, if the refinement ran and succeeded
-    #It is its own step because nhmmer with the full-length model against the whole genome needs much more memory
-    #than the extension rounds. If it is killed (memory or time limit), the step fails and Nextflow retries it with
-    #more resources; the extension is not repeated.
+    #The refinement itself is a stage of its own, on all repeats of the run together (RRE_REFINE, loop.nf); it writes
+    #RefinedModel/ of the repeats it keeps. This step hands it the final model (alignment and HMM) and the seed alignment.
 
     #Save nf directory into a variable
     oldWorkDir=\$(pwd)
@@ -48,7 +45,7 @@ process RRE_Refinement {
 
     if [ ! -f ./REFINE.CHECK ];then
         #Start clean: a previous attempt may have been killed halfway (older runs also kept Iterations/ here)
-        rm -rf ./${RepeatID}.* ./Build ./Iterations ./NOT_REFINED.txt ./SEED_ONLY.txt ../RefinedModel
+        rm -rf ./${RepeatID}.* ./Build ./Iterations ./NOT_REFINED.txt ./SEED_ONLY.txt
         Reason=""
 
         ##Final model
@@ -76,47 +73,16 @@ process RRE_Refinement {
                 echo "Building the final model failed (exit \${Status})"
                 exit \${Status}
             elif [ \${Status} -ne 0 ];then
-                Reason="The final model could not be built (exit \${Status}), see the log of the RRE_Refinement step"
+                Reason="The final model could not be built (exit \${Status}), see the log of the RRE_FinalModel step"
                 rm -rf ./${RepeatID}.*
             else
                 rm -rf ./Build
             fi
         fi
 
-        ##Refined model
-        if [ -n "\${Reason}" ];then
-            :
-        elif [ ${params.refineIterations} -eq 0 ];then
-            Reason="Refinement skipped (--refineIterations 0)"
-        else
-            echo "Refining the final model genome-wide (${params.refineIterations} iterations at most)"
-            mkdir -p ../RefinedModel
-            Status=0
-            bash \${oldWorkDir}/${RefineScript} \\
-                -a ./${RepeatID}.aln.fa \\
-                -d \${oldWorkDir}/${HMMRDB} \\
-                -g \${oldWorkDir}/${Genome} \\
-                -o ../RefinedModel/${RepeatID} \\
-                -W ../RefinedModel/Iterations \\
-                -n ${RepeatID} \\
-                -t ${task.cpus} \\
-                -I ${params.refineIterations} \\
-                -Q ${params.rfMinOcc} \\
-                -D ${params.maxIdentity} || Status=\$?
-
-            #Killed by a signal (out of memory, time limit): fail, so that Nextflow retries with more resources
-            if [ \${Status} -gt 128 ];then
-                echo "Refinement killed (exit \${Status})"
-                exit \${Status}
-            #Not run at all (script or program not found): an error of the pipeline, stop
-            elif [ \${Status} -eq 126 ] || [ \${Status} -eq 127 ];then
-                echo "Refinement could not run (exit \${Status})"
-                exit \${Status}
-            #Any other failure (e.g. too few hits): no refined model, the final model stands
-            elif [ \${Status} -ne 0 ];then
-                Reason="Refinement failed (exit \${Status}), see the log of the RRE_Refinement step"
-                rm -rf ../RefinedModel
-            fi
+        ##Refinement: its own stage, on all repeats of the run together (RRE_REFINE, loop.nf). Without it, say so
+        if [ -z "\${Reason}" ] && [ ${params.refineRounds} -eq 0 ];then
+            Reason="Refinement skipped (--refineRounds 0)"
         fi
 
         if [ -n "\${Reason}" ];then
@@ -131,8 +97,208 @@ process RRE_Refinement {
         > ./REFINE.CHECK
     fi
 
+    #For the refinement: the final model and the seed alignment of the repeat (copies, so that the stage does not
+    #depend on files that a later run rewrites)
+    if [ ${params.refineRounds} -gt 0 ] && [ -s ./${RepeatID}.hmm ] && [ -s ./${RepeatID}.stk ] && [ -s ../Central/Family_00/Round_01/Seed.stk ];then
+        mkdir -p \${oldWorkDir}/ladder \${oldWorkDir}/seed
+        cp ./${RepeatID}.stk ./${RepeatID}.hmm \${oldWorkDir}/ladder/
+        cp ../Central/Family_00/Round_01/Seed.stk \${oldWorkDir}/seed/${RepeatID}.stk
+    fi
+
     #Link results to oldDir
     ln -s \$( realpath ./REFINE.CHECK ) \${oldWorkDir}/
     cd \${oldWorkDir}
+    """
+}
+
+/*
+ * Refinement of the final models (AncientMode), on all repeats of the run together: loop.nf has the stage, round.nf
+ * one round of it, utils/Refine the scripts. The processes below are its steps.
+ */
+
+//Ladder models: edge trim, merge of near-identical models, and the seed sequences of the models kept
+process RRE_RefineLadders {
+    label "RRE_Refinement"
+
+    input:
+    path(Models, stageAs: 'final/*')
+    path(SeedAlns, stageAs: 'seed/*')
+    path(Utils)
+
+    output:
+    path("ladders/*.hmm"), emit: Ladders
+    path("seeds/*.fa")   , emit: Seeds
+    path("{ladders.tsv,ladders.consensus.fa,merge.tsv,merge_pairs.tsv,merge_blocked.tsv}"), emit: Tables
+
+    script:
+    """
+    bash ${Utils}/Ladders.sh final seed ${params.refineTrimEdges ? 1 : 0} ${params.refineMergeIdentity} ${params.refineMergeCoverage} \\
+        ${params.refineMergeWindow} ${params.refineMergeWindowIdentity} ${task.cpus}
+    """
+}
+
+//Genome search with models, each model on its own: one task per model (or per --refineSearchBatch models), so that
+//the searches of a round run side by side
+process RRE_RefineSearch {
+    label "RRE_Refinement"
+    tag "${What}"
+
+    input:
+    tuple val(What), path(Models, stageAs: 'models/*')
+    path(HMMDB)
+
+    output:
+    path("tbl/*.tbl.gz")
+
+    script:
+    """
+    #Models as files (<Repeat>.hmm) or in the folder of their build (<Repeat>/<Repeat>.hmm)
+    mkdir -p tbl
+    for m in \$(ls models/*.hmm models/*/*.hmm 2> /dev/null);do
+        n=\$(basename \${m} .hmm)
+        nhmmer \\
+            --cpu ${task.cpus} \\
+            --seed 1992 \\
+            --noali \\
+            --notextw \\
+            -E ${params.hmmEValue} \\
+            --tblout \${n}.tbl \\
+            \${m} \\
+            HMMDB_Genome > /dev/null
+        gzip -c \${n}.tbl > tbl/\${n}.tbl.gz
+        rm \${n}.tbl
+    done
+    """
+}
+
+//Joined sequences: the hits of each ladder model that are parts of one copy, as one sequence
+process RRE_RefineJoin {
+    label "RRE_Refinement"
+
+    input:
+    path(Tables, stageAs: 'tbl/*')
+    path(Ladders, stageAs: 'ladders/*')
+    path(Utils)
+
+    output:
+    path("joined")    , emit: Joined
+    path("joined.tsv"), emit: Table
+
+    script:
+    """
+    python3 ${Utils}/JoinHits.py \\
+        --tables tbl \\
+        --ladders ladders \\
+        --out joined \\
+        --gap ${params.refineJoinGap} \\
+        --slack ${params.refineJoinSlack} \\
+        --maxLength ${params.refineJoinMaxLength} \\
+        --maxE ${params.hmmEValue}
+    """
+}
+
+//Model of a round: the sequences of each repeat's set aligned to its ladder model. A build that fails on its data
+//keeps the model of the round before; a build that is killed (out of memory or time) fails the task, which is run
+//again with more memory (BuildModel.sh)
+process RRE_RefineBuild {
+    label "RRE_Refinement"
+    tag "round ${Round}"
+
+    input:
+    tuple val(Round), path(Ladders, stageAs: 'ladders/*'), path(Sets, stageAs: 'sets/*'), path(Prev, stageAs: 'prev/*')
+    path(Genome)
+    path(GenomeIndex)
+    path(Utils)
+    path(HandRF)
+
+    output:
+    path("out/*", type: 'dir', optional: true, emit: Models)
+    path("cols/*.cols.tsv", optional: true, emit: Cols)
+
+    script:
+    """
+    mkdir -p out cols
+    for s in sets/*;do
+        n=\$(basename \${s}); n=\${n%.bed}; n=\${n%.fa}
+        bash ${Utils}/BuildModel.sh \${n} ${Round} ladders/\${n}.hmm \${s} ${Genome} out ${HandRF} ${params.rfMinOcc} prev/\${n}
+        if [ -s out/\${n}/\${n}.cols.tsv ];then cp out/\${n}/\${n}.cols.tsv cols/\${n}.r${Round}.cols.tsv; fi
+    done
+    """
+}
+
+//Competition of a round, and the set of every repeat for the next round
+process RRE_RefineCompete {
+    label "RRE_Refinement"
+    tag "round ${Round}"
+
+    input:
+    val(Round)
+    path(Tables, stageAs: 'tbl/*')
+    path(Joined)
+    path(Before, stageAs: 'before/*')
+    path(Seeds, stageAs: 'seeds/*')
+    path(Utils)
+
+    output:
+    path("sets/*")               , emit: Sets
+    path("sets_r${Round}.tsv")   , emit: Table
+
+    script:
+    """
+    #Only the hits inside the model's own joined sequences compete
+    python3 ${Utils}/EligibleHits.py --tables tbl --joined ${Joined} --out eligible --maxE ${params.hmmEValue}
+    #Every hit to the model that scores best at its locus (bit score per model position)
+    python3 ${Utils}/AssignHits.py --tables eligible --round ${Round} --max-e ${params.hmmEValue} --min-len 50 \\
+        --contain 0.5 --min-hits 1 --score perModelPosition
+    #Next set: the joined sequences won in this round; under --refineMinWon, back to the seed sequences
+    python3 ${Utils}/NextSets.py --round ${Round} --joined ${Joined} --hits hits --eligible eligible --before before \\
+        --seeds seeds --competition competition_r${Round}.tsv --minWon ${params.refineMinWon} --out sets --table sets_r${Round}.tsv
+    """
+}
+
+//Final competition, after the search with the models of the last round: models under --refineMinWon are dropped and
+//the competition is repeated without them until none drops
+process RRE_RefineFinal {
+    label "RRE_Refinement"
+
+    input:
+    val(Round)
+    path(Tables, stageAs: 'tbl/*')
+    path(Joined)
+    path(Utils)
+
+    output:
+    path("{final.tsv,final_passes.tsv,final_kept.txt}")
+
+    script:
+    """
+    python3 ${Utils}/FinalCompetition.py --tables tbl --joined ${Joined} --round ${Round} --minWon ${params.refineMinWon} \\
+        --maxE ${params.hmmEValue}
+    """
+}
+
+//Results: <outDir>/Refinement (tables, the refined models of the run) and RefinedModel/ of every repeat kept. Its last
+//file is Refinement/DONE: the results are complete only with it. Not cached: a run that is resumed writes the results
+//and DONE again, so DONE always says that the stage finished in this launch (a caller can remove it before the launch)
+process RRE_RefineWrite {
+    label "RRE_Refinement"
+    cache false
+
+    input:
+    val(Rounds)
+    path(Models, stageAs: 'models/*')
+    path(Cols, stageAs: 'cols/*')
+    path(Tables, stageAs: 'tables/*')
+    path(Hits, stageAs: 'hits/*')
+    path(outDir)
+    path(Utils)
+
+    output:
+    path("REFINED.DONE")
+
+    script:
+    """
+    python3 ${Utils}/WriteRefined.py --rounds ${Rounds} --models models --cols cols --tables tables --hits hits --outDir ${outDir}
+    > REFINED.DONE
     """
 }

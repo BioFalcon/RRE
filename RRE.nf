@@ -47,7 +47,12 @@ def helpMessage() {
   --anchorMinRatio        Min. fraction of anchored copies continuing; 0 disables (default:0.2)
   --anchorMinCopies       Min. continuing copies (fewer in low-copy genomes) (default:5)
   --anchorMaxJump         Stop when anchored copies jump above this x previous (default:3)
-  --refineIterations      Max. iterations of the final genome-wide refinement; 0 skips (default:8)
+  --refineRounds          Rounds of the final refinement of the models of the run, in which they compete for
+                          their genome copies; 0 to 5, 0 skips it (default:3)
+  --refineMinWon          Min. joined sequences a model must win: under it, it goes back to its seed sequences
+                          in the next round and is dropped in the final competition (default:10)
+  --refineSearchBatch     Models per genome search task of the refinement (default:1, every model on its own)
+  (further --refine* options: README.md)
   
 
 
@@ -107,7 +112,20 @@ params.maxRetries                  = 3     //Failed rounds retried (with relaxed
 params.minCopies                   = 10    //Min. copies supporting each column of a new edge
 params.maxIdentity                 = "auto" //Identity above which copies (segmental duplications) are collapsed into one representative;
                                             //auto: halfway between the median pairwise identity of the copies and 1
-params.refineIterations            = 8      //Max. iterations of the final genome-wide refinement of the model (0: no refinement)
+//AncientMode: refinement of the final models, all repeats of the run together (modules/04_OldExt/02_Refinement/loop.nf)
+params.refineRounds                = 3      //Rounds of search, competition and rebuild (0 to 5; 0: no refinement, the final model stands)
+params.refineMinWon                = 10     //Min. joined sequences won: under it a model goes back to its seed sequences, and is dropped in the final competition
+params.refineTrimEdges             = true   //Trim noisy match columns from the ends of the ladder models before the refinement
+params.refineMergeIdentity         = 95     //Ladder models are merged at >= this % identity
+params.refineMergeCoverage         = 0.95   //... over >= this share of BOTH models
+params.refineMergeWindow           = 200    //... unless a window of this many positions (0: no such check)
+params.refineMergeWindowIdentity   = 90     //    is under this % identity
+params.refineJoinGap               = 1000   //Hits of a ladder model within this many bp are parts of one copy
+params.refineJoinSlack             = 20     //... if the next hit starts on the ladder not more than this before the end of the hit before it
+params.refineJoinMaxLength         = 3      //... and the joined sequence is not longer than this x the ladder (0: no limit)
+params.refineSearchBatch           = 1      //Models per genome search task (1: every model its own task)
+params.refineBuildBatch            = 10     //Models per build task
+params.refineIterations            = ""     //Removed (iterations of the old refinement of each model on its own): use --refineRounds
 params.curationIdentityExp        = 1.4    //AncientMode alignment cleaning (MSACuration.py) in the extension rounds: column score is
 params.curationGapExp             = 0.3    //(1 - entropy)^curationIdentityExp * (1 - gap fraction)^curationGapExp,
 params.curationMaxThresh          = 0.1    //and the threshold used to filter columns is capped at curationMaxThresh
@@ -158,6 +176,11 @@ if ( !params.Genome){
     exit 1, helpMessage() + "--rfAll and --rfFromOccupancy are alternatives, use only one !!!"
 } else if ( (params.rfAll || params.rfFromOccupancy) && !params.AncientMode ){
     exit 1, helpMessage() + "--rfAll and --rfFromOccupancy are only used with --AncientMode !!!"
+} else if ( !("${params.refineRounds}" ==~ /[0-5]/) ){
+    exit 1, helpMessage() + "--refineRounds must be a whole number from 0 (no refinement) to 5 !!!"
+} else if ( "${params.refineIterations}" != "" ){
+    exit 1, "--refineIterations is no longer an option: the refinement of each model on its own was replaced by the refinement of " +
+            "all models of the run together. Use --refineRounds (0 to 5, default 3; 0 skips the refinement) !!!"
 }
 
 //AncientMode takes the consensus of each family from the seed alignment
@@ -262,8 +285,9 @@ if ( params.AncientMode ){
 ////Recursive Extension
 include {RRE_RecursiveExtension } from './modules/02_RRE/02_RecursiveExtension/main.nf'
 
-////Genome-wide refinement of the final model (AncientMode)
-include {RRE_Refinement } from './modules/04_OldExt/02_Refinement/main.nf'
+////Final model of each repeat and refinement of the models of the run (AncientMode)
+include {RRE_FinalModel } from './modules/04_OldExt/02_Refinement/main.nf'
+include {RRE_REFINE     } from './modules/04_OldExt/02_Refinement/loop.nf'
 include {RRE_CurationReport } from './modules/04_OldExt/03_CurationReport/main.nf'
 
 //HEEA
@@ -379,20 +403,29 @@ workflow RRE{
                         VerticalScript )
 
     //////////////////////////////////////////////
-    //Refinement (AncientMode)
+    //Final model and refinement (AncientMode)
     //////////////////////////////////////////////
-    //Its own step, with its own resources: a step killed for memory is retried without repeating the extension.
-    //Writes the final model of each repeat to WorkDir/<Repeat>/FinalModel (the merged model if not refined)
+    //Final model of each repeat before refinement, WorkDir/<Repeat>/FinalModel: the merge of its extension rounds
     if ( params.AncientMode ){
-    RRE_Refinement( RRE_RecursiveExtension.out,
-                    HMMRDB,
-                    FAIndex,
-                    Genome,
+    RRE_FinalModel( RRE_RecursiveExtension.out,
                     outDir,
                     RefineScript )
 
+    //Refinement, on all repeats of the run together: they compete for their genome copies in --refineRounds rounds.
+    //Writes WorkDir/<Repeat>/RefinedModel of the repeats it keeps, and Refinement/ with its tables
+    if ( "${params.refineRounds}" != "0" ){
+        RRE_REFINE( RRE_FinalModel.out.Model,
+                    HMMRDB,
+                    Genome,
+                    FAIndex,
+                    outDir )
+        Refined = RRE_FinalModel.out.Check.combine( RRE_REFINE.out.Done.ifEmpty( "none" ) ).map { tuple( it[0], it[1] ) }
+    } else {
+        Refined = RRE_FinalModel.out.Check
+    }
+
     //Report of the alignment cleaning in each extension round and of the columns of the refined model: WorkDir/<Repeat>/Report
-    RRE_CurationReport( RRE_Refinement.out,
+    RRE_CurationReport( Refined,
                         outDir,
                         ReportScript )
     }

@@ -97,12 +97,56 @@ are unchanged. New command line options are listed in the README under
   refinement. Rounds run before this change have no scores and are left
   out of the round pages.
 
+### Refinement of the models
+- **The models of a run are refined together, in rounds in which they compete for their
+  genome copies** (`modules/04_OldExt/02_Refinement/loop.nf`, `utils/Refine`,
+  `--refineRounds`, 0 to 5, default 3). It replaces the refinement of each model on its
+  own (`RefineModel.sh` iterations, `--refineIterations`, which is no longer an option;
+  `RefineModel.sh -I 0` still builds the final model of each repeat). On its own, the model
+  of a repeat also recruits the copies of related repeats, so related models drifted
+  towards each other.
+  - The final model of each repeat (seed and extension rounds merged) is its ladder model:
+    ends trimmed (`--refineTrimEdges`), then fixed. Near-identical ladder models are merged
+    (95% identity over 95% of both, no window of 200 positions under 90%); the model kept
+    goes on with its own seed sequences only.
+  - The genome is searched with every ladder model, and hits that are parts of one copy
+    (same contig and strand, within 1,000 bp, continuing along the model) are joined into
+    one sequence.
+  - Round 0 builds each model from its own seed sequences, aligned to its ladder model.
+    In every round the genome is searched with each model, only hits inside the model's
+    own joined sequences compete, every hit goes to the model that scores best at its
+    locus, and a hit won wins its whole joined sequence. The next model is built from the
+    joined sequences won in that round only. A model that wins fewer than `--refineMinWon`
+    (10) joined sequences goes back to its seed sequences.
+  - After the last round: one more search and a final competition. Models under
+    `--refineMinWon` are dropped and the competition is repeated without them until none
+    drops.
+- **Every genome search of the refinement is its own Nextflow task** (one per model;
+  `--refineSearchBatch`), so the searches of a round run side by side.
+- **Results**: `RefinedModel/` of each repeat kept (as before, plus `.rounds.tsv`), and
+  `Results/Refinement/` with the refined models of the run and the tables of the stage
+  (`rounds.tsv` and `round_summary.tsv` show whether the models settled). Repeats merged,
+  dropped or not built have no refined model; `FinalModel/NOT_REFINED.txt` says why.
+  `Results/Refinement/DONE` is written last: the results are complete only with it
+  (`RRE_RefineWrite` is not cached, so a resumed run writes it again).
+- **A model build that is killed fails its task** (`BuildModel.sh`: exit status over 128,
+  126, 127, or a Python MemoryError) and is run again with more memory (8, 32, 96,
+  256 GB), instead of keeping the model of the round before without an error. Only a
+  build that fails on its data keeps the older model. If no model can be built in a round
+  the run stops with an error instead of ending without results.
+- **A repeat that keeps failing is left out** instead of stopping the run: the extension
+  (`RRE_Extension`, three retries instead of ten) and the final model (`RRE_FinalModel`)
+  ignore the error after their retries. Their tasks are tagged with the repeat, so the
+  log names it.
+- The per-repeat step is now `RRE_FinalModel` (label `RRE_FinalModel`); the label
+  `RRE_Refinement` is used by the steps of the new stage.
+
 ### Merged model
 - **Rounds are stitched, not re-aligned** (`utils/StitchMerge.py`). Re-aligning each
   round to the accumulated alignment could place the new block at the wrong end and
   duplicate part of the element. Each round's consensus is now aligned to the edge of
   the merged consensus and its match columns placed along that alignment.
-- **Genome-wide refinement of the final model** (`utils/RefineModel.sh`,
+- **Genome-wide refinement of the final model** (replaced, see "Refinement of the models" above) (`utils/RefineModel.sh`,
   `--refineIterations`, default 8). The merged model is searched against the genome,
   the hits aligned back with hmmalign, match columns reset by occupancy and the model
   rebuilt, until the hits grow by < 2% and the consensus changes at < 3% of positions.

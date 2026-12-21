@@ -1,4 +1,4 @@
-process CDHitHEEA{
+process clusterModelsHEEA{
     label "CDHit"
 
     input:

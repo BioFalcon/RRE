@@ -1,4 +1,4 @@
-process CreateNSplitHMM {
+process buildSeedHMMs {
     label "CreateHMM"
 
     input:

@@ -1,4 +1,4 @@
-process RRE_CentralExtension{
+process centralExtension{
     label "RRE_Extension"
 
     input:

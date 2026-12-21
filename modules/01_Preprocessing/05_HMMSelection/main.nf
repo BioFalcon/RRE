@@ -1,4 +1,4 @@
-process HMMSelection{
+process selectFamilies{
     label "HMMSelection"
 
     input:

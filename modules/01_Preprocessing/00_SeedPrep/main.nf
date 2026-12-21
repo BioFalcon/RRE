@@ -1,4 +1,4 @@
-process SeedPrep {
+process prepareSeeds {
     label "CreateHMM"
 
     input:

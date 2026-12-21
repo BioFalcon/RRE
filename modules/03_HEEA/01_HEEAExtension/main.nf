@@ -1,4 +1,4 @@
-process HEEA_Extension{
+process HEEAExtension{
     label "HEEA_Extension"
 
     input:

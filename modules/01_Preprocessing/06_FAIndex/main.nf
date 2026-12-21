@@ -1,4 +1,4 @@
-process FAIndex{
+process indexGenome{
     label 'preprosessing_low'
 
     input:

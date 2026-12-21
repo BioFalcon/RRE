@@ -1,4 +1,4 @@
-process HMMER_Run {
+process searchSeeds {
     label "HMMER_Run"
 
     input:
@@ -28,7 +28,7 @@ process HMMER_Run {
     """
 }
 
-process HMMER_Import {
+process importSeedHits {
     label "HMMSelection"
 
     input:
@@ -41,7 +41,7 @@ process HMMER_Import {
     script:
     """
     #Hits given with --hmmResults: a raw nhmmer --tblout, or the hit table of an earlier RRE run.
-    #Cleaned as HMMER_Run cleans its own (no comment lines, tab-separated, E-value <= hmmEValue),
+    #Cleaned as searchSeeds cleans its own (no comment lines, tab-separated, E-value <= hmmEValue),
     #keeping only the hits of families that are in the seed alignment (their models' NAME)
     grep "^NAME" ${Models} | awk '{print \$2}' > Families.txt
     sed '/^#/d;s/\\s\\{1,\\}/\\t/g' ${Hits} | \\

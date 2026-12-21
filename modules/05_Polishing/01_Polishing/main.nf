@@ -1,4 +1,4 @@
-process Polishing {
+process polishModels {
     label 'Polishing'
 
     input:

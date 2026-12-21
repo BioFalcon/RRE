@@ -54,9 +54,29 @@ def overlaps(idx, starts, c, st, s, t):
         i += 1
     return out
 
-def won_joined(joined_bed, hits_bed, tbl):
+WON_HEAD = "contig\tstart\tend\tmodel\tstrand\thits_won\thits\tbases\tpieces\tpieces_won\tbits_won"
+
+def write_won(path, per_model):
+    """The joined sequences every model won ({model: (joined, won, pieces)} of won_joined), sorted by position: contig,
+    start, end, model, strand, hits_won (its hits the model won), hits (the hits joined), bases (its length without
+    the bases between the hits), pieces (start-end of the hits joined, comma separated, genome order), pieces_won
+    (start-end of the hits the model won in it, genome order) and bits_won (their bit scores, same order)."""
+    rows = []
+    for n, (joined, won, pieces) in per_model.items():
+        for j, w in won.items():
+            x = joined[j]; pw = sorted(pieces.get(j, []))
+            rows.append((x[0], int(x[1]), int(x[2]), n, x[5], w, x[4], x[11], x[6], ",".join(f"{s}-{e}" for s, e, b in pw),
+                         ",".join(f"{b:g}" for s, e, b in pw)))
+    rows.sort(key=lambda r: (natural(r[0]), r[1], r[2], natural(r[3])))
+    with open(path, "w") as o:
+        o.write(WON_HEAD + "\n")
+        for r in rows: o.write("\t".join(map(str, r)) + "\n")
+    return len(rows)
+
+def won_joined(joined_bed, hits_bed, tbl, pieces=None):
     """joined (lines of the model's joined sequences), won {index: hits won in it} from the hits the model won
-    (hits_bed, AssignHits.py), hit {index: hits that went into the competition} from its eligible hits (tbl)."""
+    (hits_bed, AssignHits.py), hit {index: hits that went into the competition} from its eligible hits (tbl).
+    pieces: a dict to fill with {index: [(start, end, bit score) of the hits won in it]}."""
     joined, idx, starts = load_joined(joined_bed)
     won, hit = {}, {}
     if os.path.exists(hits_bed):
@@ -64,6 +84,7 @@ def won_joined(joined_bed, hits_bed, tbl):
             x = l.rstrip("\n").split("\t"); ov = overlaps(idx, starts, x[0], x[5], int(x[1]), int(x[2]))
             if ov:
                 k = max(ov, key=ov.get); won[k] = won.get(k, 0) + 1
+                if pieces is not None: pieces.setdefault(k, []).append((int(x[1]), int(x[2]), float(x[4])))
     if os.path.exists(tbl):
         seen = set()
         with gzip.open(tbl, "rt") as fh:

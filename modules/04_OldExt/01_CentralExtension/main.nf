@@ -1,4 +1,4 @@
-process RRE_CentralExtension{
+process centralExtension{
     label "RRE_Extension"
 
     input:
@@ -42,7 +42,7 @@ process RRE_CentralExtension{
             awk '{OFS="\\t"}{ if (\$4 == "+"){print \$1,\$2,\$3,".",\$5,\$4}else{print \$1,\$3,\$2,".",\$5,\$4}}' | \\
             sort -k5,5nr > \${Round}/02_CurrentConsensi.Round01.Extended.bed
 
-        #This family's block of the prepared seed alignment (SeedPrep: match columns set, one block per family)
+        #This family's block of the prepared seed alignment (prepareSeeds: match columns set, one block per family)
         awk -v ID="\${Repeat}" '{Block=Block \$0 "\\n"} /^\\/\\//{if (index(Block, "\\n#=GF ID " ID "\\n")) printf "%s", Block; Block=""}' \\
             \${oldWorkDir}/${SeedAln} > \${Round}/Seed.stk
         [ -s \${Round}/Seed.stk ] || { echo "ERROR: \${Repeat} not found in the prepared seed alignment"; exit 1; }

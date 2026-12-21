@@ -48,7 +48,7 @@ def helpMessage() {
   --anchorMinCopies       Min. continuing copies (fewer in low-copy genomes) (default:5)
   --anchorMaxJump         Stop when anchored copies jump above this x previous (default:3)
   --refineRounds          Rounds of the final refinement of the models of the run, in which they compete for
-                          their genome copies; 0 to 5, 0 skips it (default:3)
+                          their genome copies; 0 to 5, 0 skips it (default:5)
   --refineMinWon          Min. joined sequences a model must win: under it, it goes back to its seed sequences
                           in the next round and is dropped in the final competition (default:10)
   --refineSearchBatch     Models per genome search task of the refinement (default:1, every model on its own)
@@ -113,7 +113,7 @@ params.minCopies                   = 10    //Min. copies supporting each column 
 params.maxIdentity                 = "auto" //Identity above which copies (segmental duplications) are collapsed into one representative;
                                             //auto: halfway between the median pairwise identity of the copies and 1
 //AncientMode: refinement of the final models, all repeats of the run together (modules/04_OldExt/02_Refinement/loop.nf)
-params.refineRounds                = 3      //Rounds of search, competition and rebuild (0 to 5; 0: no refinement, the final model stands)
+params.refineRounds                = 5      //Rounds of search, competition and rebuild (0 to 5; 0: no refinement, the final model stands)
 params.refineMinWon                = 10     //Min. joined sequences won: under it a model goes back to its seed sequences, and is dropped in the final competition
 params.refineTrimEdges             = true   //Trim noisy match columns from the ends of the ladder models before the refinement
 params.refineMergeIdentity         = 95     //Ladder models are merged at >= this % identity
@@ -180,7 +180,7 @@ if ( !params.Genome){
     exit 1, helpMessage() + "--refineRounds must be a whole number from 0 (no refinement) to 5 !!!"
 } else if ( "${params.refineIterations}" != "" ){
     exit 1, "--refineIterations is no longer an option: the refinement of each model on its own was replaced by the refinement of " +
-            "all models of the run together. Use --refineRounds (0 to 5, default 3; 0 skips the refinement) !!!"
+            "all models of the run together. Use --refineRounds (0 to 5, default 5; 0 skips the refinement) !!!"
 }
 
 //AncientMode takes the consensus of each family from the seed alignment
@@ -265,41 +265,41 @@ log.info "============================================================="
 ************************************************/
 
 //Preprocessing
-include {SeedPrep       } from './modules/01_Preprocessing/00_SeedPrep'
-include {WorkDirPrep    } from './modules/01_Preprocessing/01_WorkDirPrep'
-include {HMMDBBuild     } from './modules/01_Preprocessing/02_HMMDBBuild'
-include {CreateNSplitHMM} from './modules/01_Preprocessing/03_CreateHMM'
-include {HMMER_Run      } from './modules/01_Preprocessing/04_HMMRun'
-include {HMMER_Import   } from './modules/01_Preprocessing/04_HMMRun'
-include {HMMSelection   } from './modules/01_Preprocessing/05_HMMSelection'
-include {FAIndex        } from './modules/01_Preprocessing/06_FAIndex'
+include {prepareSeeds       } from './modules/01_Preprocessing/00_SeedPrep'
+include {prepareWorkDir    } from './modules/01_Preprocessing/01_WorkDirPrep'
+include {makeHmmerDB     } from './modules/01_Preprocessing/02_HMMDBBuild'
+include {buildSeedHMMs} from './modules/01_Preprocessing/03_CreateHMM'
+include {searchSeeds      } from './modules/01_Preprocessing/04_HMMRun'
+include {importSeedHits   } from './modules/01_Preprocessing/04_HMMRun'
+include {selectFamilies   } from './modules/01_Preprocessing/05_HMMSelection'
+include {indexGenome        } from './modules/01_Preprocessing/06_FAIndex'
 
 //RRE
 ////Extension Central
 if ( params.AncientMode ){
-    include { RRE_CentralExtension } from './modules/04_OldExt/01_CentralExtension/main.nf'
+    include { centralExtension } from './modules/04_OldExt/01_CentralExtension/main.nf'
 } else {
-    include { RRE_CentralExtension } from './modules/02_RRE/01_CentralExtension/main.nf'
+    include { centralExtension } from './modules/02_RRE/01_CentralExtension/main.nf'
 }
 
 ////Recursive Extension
-include {RRE_RecursiveExtension } from './modules/02_RRE/02_RecursiveExtension/main.nf'
+include {recursiveExtension } from './modules/02_RRE/02_RecursiveExtension/main.nf'
 
 ////Final model of each repeat and refinement of the models of the run (AncientMode)
-include {RRE_FinalModel } from './modules/04_OldExt/02_Refinement/main.nf'
-include {RRE_REFINE     } from './modules/04_OldExt/02_Refinement/loop.nf'
-include {RRE_CurationReport } from './modules/04_OldExt/03_CurationReport/main.nf'
+include {buildFinalModel } from './modules/04_OldExt/02_Refinement/main.nf'
+include {REFINE     } from './modules/04_OldExt/02_Refinement/loop.nf'
+include {makeCurationReport } from './modules/04_OldExt/03_CurationReport/main.nf'
 
 //HEEA
 ////Exntension HEEA
-include { HEEA_Extension } from './modules/03_HEEA/01_HEEAExtension/main.nf'
+include { HEEAExtension } from './modules/03_HEEA/01_HEEAExtension/main.nf'
 
 //Polishing
-include { Polishing      } from './modules/05_Polishing/01_Polishing/main.nf'
+include { polishModels      } from './modules/05_Polishing/01_Polishing/main.nf'
 
 //CDHit
-include { CDHit          } from './modules/06_CDHit/01_CDHit/main.nf'
-include { CDHitHEEA      } from './modules/06_CDHit/02_CDHitHEEA/main.nf'
+include { clusterModels          } from './modules/06_CDHit/01_CDHit/main.nf'
+include { clusterModelsHEEA      } from './modules/06_CDHit/02_CDHitHEEA/main.nf'
 
 /************************************************
 *************************************************
@@ -321,7 +321,7 @@ workflow HEEA{
         CoordExtractScript
 
     main:
-    HEEA_Extension(Consensus,
+    HEEAExtension(Consensus,
                         HMMRDB,
                         ConsensusFasta,
                         GenomeIndex,
@@ -332,7 +332,7 @@ workflow HEEA{
                         OutlierScript,
                         CoordExtractScript)
 
-    CDHitHEEA( HEEA_Extension.out.flatten() ,
+    clusterModelsHEEA( HEEAExtension.out.flatten() ,
                outDir,
                ConsensusFasta,
                consensusAln )
@@ -364,13 +364,13 @@ workflow RRE{
     //////////////////////////////////////////////
     //AncientMode has no central extension: the seed's model is handed to both sides
     if ( params.AncientMode ){
-    RRE_CentralExtension( ConsensusSelection,
+    centralExtension( ConsensusSelection,
                           HMMROut,
                           outDir,
                           SeedAln
                         )
     } else {
-    RRE_CentralExtension( ConsensusSelection,
+    centralExtension( ConsensusSelection,
                           HMMRDB,
                           ConsensusFasta,
                           FAIndex,
@@ -391,7 +391,7 @@ workflow RRE{
         RREScript = RREOLDScript
     }
 
-    RRE_RecursiveExtension( RRE_CentralExtension.out.AllSides,
+    recursiveExtension( centralExtension.out.AllSides,
                         HMMRDB,
                         FAIndex,
                         outDir,
@@ -407,25 +407,25 @@ workflow RRE{
     //////////////////////////////////////////////
     //Final model of each repeat before refinement, WorkDir/<Repeat>/FinalModel: the merge of its extension rounds
     if ( params.AncientMode ){
-    RRE_FinalModel( RRE_RecursiveExtension.out,
+    buildFinalModel( recursiveExtension.out,
                     outDir,
                     RefineScript )
 
     //Refinement, on all repeats of the run together: they compete for their genome copies in --refineRounds rounds.
     //Writes WorkDir/<Repeat>/RefinedModel of the repeats it keeps, and Refinement/ with its tables
     if ( "${params.refineRounds}" != "0" ){
-        RRE_REFINE( RRE_FinalModel.out.Model,
+        REFINE( buildFinalModel.out.Model,
                     HMMRDB,
                     Genome,
                     FAIndex,
                     outDir )
-        Refined = RRE_FinalModel.out.Check.combine( RRE_REFINE.out.Done.ifEmpty( "none" ) ).map { tuple( it[0], it[1] ) }
+        Refined = buildFinalModel.out.Check.combine( REFINE.out.Done.ifEmpty( "none" ) ).map { tuple( it[0], it[1] ) }
     } else {
-        Refined = RRE_FinalModel.out.Check
+        Refined = buildFinalModel.out.Check
     }
 
     //Report of the alignment cleaning in each extension round and of the columns of the refined model: WorkDir/<Repeat>/Report
-    RRE_CurationReport( Refined,
+    makeCurationReport( Refined,
                         outDir,
                         ReportScript )
     }
@@ -434,7 +434,7 @@ workflow RRE{
     //Polishing
     //////////////////////////////////////////////
     if ( !params.AncientMode ){
-    Polishing( RRE_RecursiveExtension.out ,
+    polishModels( recursiveExtension.out ,
                 outDir,
                 CoverageScript,
                 CurateScript,
@@ -444,7 +444,7 @@ workflow RRE{
     //////////////////////////////////////////////
     //Merging
     //////////////////////////////////////////////
-    CDHit( Polishing.out.flatMap{ n -> [n[1]]}.collect(),
+    clusterModels( polishModels.out.flatMap{ n -> [n[1]]}.collect(),
            outDir,
            ConsensusFasta,
            consensusAln )
@@ -458,7 +458,7 @@ workflow{
         outDir.mkdirs()
     }
     outDir=Channel.fromPath(outDir)
-    WorkDirPrep(outDir)
+    prepareWorkDir(outDir)
 
     //Make Channels 
     Genome             = Channel.fromPath(Genome)
@@ -483,44 +483,44 @@ workflow{
     //////////////////////////////////////////////
     
     ////Create HMM database
-    HMMDBBuild(Genome)
+    makeHmmerDB(Genome)
 
     ////AncientMode: match columns and consensus of each family from the seed alignment
     if ( params.AncientMode ){
-        SeedPrep(consensusAln, SeedScript)
-        SeedAln   = SeedPrep.out.Stk
-        consensus = SeedPrep.out.Fasta
+        prepareSeeds(consensusAln, SeedScript)
+        SeedAln   = prepareSeeds.out.Stk
+        consensus = prepareSeeds.out.Fasta
     } else {
         SeedAln   = consensusAln
         consensus = Channel.fromPath(consensus)
     }
 
     ////Create HMM models and split them
-    CreateNSplitHMM(SeedAln)
+    buildSeedHMMs(SeedAln)
 
     if ( params.hmmResults ){
-        ////Hits given with --hmmResults: cleaned as HMMER_Run's, only the families of the seed alignment
-        HMMER_Results = HMMER_Import( Channel.fromPath(params.hmmResults, checkIfExists: true),
-                                      CreateNSplitHMM.out.AlHMM )
+        ////Hits given with --hmmResults: cleaned as the hits of searchSeeds, only the families of the seed alignment
+        HMMER_Results = importSeedHits( Channel.fromPath(params.hmmResults, checkIfExists: true),
+                                      buildSeedHMMs.out.AlHMM )
     } else {
         ////Run HMMERsearch
-        HMMER_Run( HMMDBBuild.out.collect(),
-                   CreateNSplitHMM.out.SplitHMM.flatMap() ) 
+        searchSeeds( makeHmmerDB.out.collect(),
+                   buildSeedHMMs.out.SplitHMM.flatMap() ) 
 
         ////Select the consensi to extend
-        HMMER_Results = HMMER_Run.out.collectFile(name:"HMMER_Results.txt")
+        HMMER_Results = searchSeeds.out.collectFile(name:"HMMER_Results.txt")
     }
 
-    HMMSelection(HMMER_Results)
+    selectFamilies(HMMER_Results)
     
     ////Create fai index for posterior runs
-    FAIndex(Genome)
+    indexGenome(Genome)
 
     if ( params.workflow == "RRE" ){
-        RRE( HMMSelection.out.splitText(by:1, file:true),
-                           HMMDBBuild.out.collect(),
+        RRE( selectFamilies.out.splitText(by:1, file:true),
+                           makeHmmerDB.out.collect(),
                            consensus.collect(),
-                           FAIndex.out.collect(),
+                           indexGenome.out.collect(),
                            HMMER_Results.collect(),
                            outDir.collect(),
                            Genome.collect(),
@@ -536,10 +536,10 @@ workflow{
                            ReportScript.collect() )
 
     } else if ( params.workflow == "HEEA" ){
-        HEEA( HMMSelection.out.splitText(by:1, file:true),
-                           HMMDBBuild.out.collect(),
+        HEEA( selectFamilies.out.splitText(by:1, file:true),
+                           makeHmmerDB.out.collect(),
                            consensus.collect(),
-                           FAIndex.out.collect(),
+                           indexGenome.out.collect(),
                            HMMER_Results.collect(),
                            outDir.collect(),
                            Genome.collect(),

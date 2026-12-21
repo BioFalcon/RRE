@@ -7,6 +7,33 @@ Branched from `dev_mafft_profile` (42e0993). Every change below affects only the
 are unchanged. New command line options are listed in the README under
 "AncientMode options".
 
+### Process names
+
+- Processes are named verb first, in lower camel case, without the `RRE_` and `HEEA_`
+  prefixes; the three extension steps keep their names in that form (`centralExtension`,
+  `recursiveExtension`, `HEEAExtension`). The labels in `nextflow.config` (resources per
+  label) are unchanged. Slurm job names and the names in Nextflow's log
+  and trace follow; a run started before the renaming does not reuse its finished tasks
+  when resumed.
+
+  | Before | Now |
+  |---|---|
+  | `SeedPrep`, `WorkDirPrep`, `FAIndex` | `prepareSeeds`, `prepareWorkDir`, `indexGenome` |
+  | `HMMDBBuild`, `CreateNSplitHMM` | `makeHmmerDB`, `buildSeedHMMs` |
+  | `HMMER_Run`, `HMMER_Import`, `HMMSelection` | `searchSeeds`, `importSeedHits`, `selectFamilies` |
+  | `RRE_CentralExtension`, `RRE_RecursiveExtension`, `HEEA_Extension` | `centralExtension`, `recursiveExtension`, `HEEAExtension` |
+  | `RRE_FinalModel`, `RRE_CurationReport` | `buildFinalModel`, `makeCurationReport` |
+  | `Polishing`, `CDHit`, `CDHitHEEA` | `polishModels`, `clusterModels`, `clusterModelsHEEA` |
+  | `RRE_RefineLadders`, `RRE_RefineSearch` (as `RRE_RefineSearch_Ladder`), `RRE_RefineJoin` | `prepareLadders`, `searchModels` (as `searchLadders`), `joinHits` |
+  | `RRE_RefineBuild`, `RRE_RefineCompete` | `buildModels`, `assignHits` |
+  | `RRE_RefineFinal`, `RRE_RefineWrite` | `assignFinalHits`, `writeRefinedModels` |
+
+- The workflows of the refinement have shorter names, so that the full name of a task is
+  shorter (`RRE:REFINE:ROUND1:BUILD_SEARCH:searchModels` instead of
+  `RRE:RRE_REFINE:REFINE_ROUND1:REFINE_BUILD_SEARCH:RRE_RefineSearch`): `RRE_REFINE` is
+  `REFINE`, `REFINE_ROUND` is `ROUND` (`ROUND0` to `ROUND4`), `REFINE_BUILD_SEARCH` is
+  `BUILD_SEARCH`, `REFINE_LAST` is `LAST`. The entries below use the names of their time.
+
 ### Starting model
 - **The seed alignment is the only input in AncientMode; `--consensus` is ignored.** A new
   first step (`SeedPrep`, `utils/SeedPrep.py`) reads each family's ID (`#=GF ID`), class
@@ -100,7 +127,7 @@ are unchanged. New command line options are listed in the README under
 ### Refinement of the models
 - **The models of a run are refined together, in rounds in which they compete for their
   genome copies** (`modules/04_OldExt/02_Refinement/loop.nf`, `utils/Refine`,
-  `--refineRounds`, 0 to 5, default 3). It replaces the refinement of each model on its
+  `--refineRounds`, 0 to 5, default 5). It replaces the refinement of each model on its
   own (`RefineModel.sh` iterations, `--refineIterations`, which is no longer an option;
   `RefineModel.sh -I 0` still builds the final model of each repeat). On its own, the model
   of a repeat also recruits the copies of related repeats, so related models drifted
@@ -121,6 +148,8 @@ are unchanged. New command line options are listed in the README under
   - After the last round: one more search and a final competition. Models under
     `--refineMinWon` are dropped and the competition is repeated without them until none
     drops.
+    The joined sequences every kept model won in the last pass are written with their place in
+    the genome (`Results/Refinement/final_won.tsv`).
 - **Every genome search of the refinement is its own Nextflow task** (one per model;
   `--refineSearchBatch`), so the searches of a round run side by side.
 - **Results**: `RefinedModel/` of each repeat kept (as before, plus `.rounds.tsv`), and

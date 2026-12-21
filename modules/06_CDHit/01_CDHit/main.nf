@@ -1,4 +1,4 @@
-process CDHit{
+process clusterModels{
     label "CDHit"
 
     input:

@@ -6,7 +6,8 @@ every round (EligibleHits.py, written to ./eligible). The competition (AssignHit
 model that won fewer than --minWon joined sequences is dropped, and the competition is repeated without the dropped
 models (their copies go to the models left) until no model drops. No set is changed and no model is built.
 Every pass has its own folder ./pass<k>. Writes final.tsv (every model: the numbers of its last pass, its status and
-that pass), final_kept.txt and final_passes.tsv (pass, models, dropped).
+that pass), final_kept.txt, final_passes.tsv (pass, models, dropped) and final_won.tsv (the joined sequences every
+kept model won in the last pass, with their place in the genome: the copies of the final models).
 
 Usage: FinalCompetition.py --tables <dir> --joined <dir> --round <n> [--minWon 10] [--inside 0.5] [--contain 0.5]
                            [--maxE 1e-5] [--minLen 50]
@@ -14,7 +15,7 @@ Usage: FinalCompetition.py --tables <dir> --joined <dir> --round <n> [--minWon 1
 import argparse, os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, here)
-from JoinLib import won_joined, table, models_of
+from JoinLib import won_joined, write_won, table, models_of
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--tables", required=True); ap.add_argument("--joined", required=True); ap.add_argument("--round", type=int, required=True)
@@ -26,7 +27,7 @@ top = os.getcwd()
 subprocess.run([sys.executable, os.path.join(here, "EligibleHits.py"), "--tables", a.tables, "--joined", a.joined, "--out", "eligible",
                 "--inside", str(a.inside), "--maxE", str(a.maxE), "--minLen", str(a.minLen)], check=True)
 elig = table("eligible.tsv")
-models = models_of(a.joined, ".bed"); alive = list(models); last = {}; k = 0
+models = models_of(a.joined, ".bed"); alive = list(models); last = {}; k = 0; held = {}
 head = ("model\tgenome_hits\teligible_hits\thits_won\tbits_won\tjoined_sequences\tjoined_sequences_hit\tjoined_sequences_won\t"
         "won_with_hits_lost_too\tbases_won\tmain_winner\tlost_to_main_winner\tstatus\tpass")
 with open("final_passes.tsv", "w") as fp:
@@ -41,9 +42,10 @@ with open("final_passes.tsv", "w") as fp:
                             "--score", "perModelPosition"], check=True, cwd=D, stdout=log)
         comp = table(os.path.join(D, f"competition_r{a.round}.tsv")); keep = []
         for n in alive:
+            pieces = {}
             joined, won, hit = won_joined(os.path.join(a.joined, n + ".bed"), os.path.join(D, "hits", n + ".hits.bed"),
-                                          os.path.join(D, "tables", n + ".tbl.gz"))
-            c = comp.get(n, {}); g = elig.get(n, {}); ok = len(won) >= a.minWon
+                                          os.path.join(D, "tables", n + ".tbl.gz"), pieces)
+            c = comp.get(n, {}); g = elig.get(n, {}); ok = len(won) >= a.minWon; held[n] = (joined, won, pieces)
             if ok: keep.append(n)
             last[n] = "\t".join(map(str, [n, g.get("hits", 0), g.get("eligible_hits", 0), c.get("hits_won", 0), c.get("bits_won", 0), len(joined),
                                           len(hit), len(won), sum(1 for j, w in won.items() if hit.get(j, 0) > w),
@@ -57,4 +59,5 @@ with open("final.tsv", "w") as o:
     o.write(head + "\n")
     for n in models: o.write(last[n] + "\n")
 open("final_kept.txt", "w").write("".join(n + "\n" for n in alive))
-print(f"final: {len(alive)} of {len(models)} models kept after {k} passes")
+nwon = write_won("final_won.tsv", {n: held[n] for n in alive})          # held: of the last pass a model was in
+print(f"final: {len(alive)} of {len(models)} models kept after {k} passes; {nwon} joined sequences won")

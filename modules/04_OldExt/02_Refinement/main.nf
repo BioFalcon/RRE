@@ -1,4 +1,4 @@
-process RRE_FinalModel {
+process buildFinalModel {
     label "RRE_FinalModel"
     tag "${RepeatID}"
 
@@ -16,7 +16,7 @@ process RRE_FinalModel {
     #Final model of the repeat before refinement (AncientMode), next to Merge/ (the merge of the extension rounds):
     #  FinalModel/    the model of the merge, or of the seed if neither side extended (SEED_ONLY.txt).
     #                 NOT_REFINED.txt says why there is no refined model, if there is none
-    #The refinement itself is a stage of its own, on all repeats of the run together (RRE_REFINE, loop.nf); it writes
+    #The refinement itself is a stage of its own, on all repeats of the run together (REFINE, loop.nf); it writes
     #RefinedModel/ of the repeats it keeps. This step hands it the final model (alignment and HMM) and the seed alignment.
 
     #Save nf directory into a variable
@@ -73,14 +73,14 @@ process RRE_FinalModel {
                 echo "Building the final model failed (exit \${Status})"
                 exit \${Status}
             elif [ \${Status} -ne 0 ];then
-                Reason="The final model could not be built (exit \${Status}), see the log of the RRE_FinalModel step"
+                Reason="The final model could not be built (exit \${Status}), see the log of the buildFinalModel step"
                 rm -rf ./${RepeatID}.*
             else
                 rm -rf ./Build
             fi
         fi
 
-        ##Refinement: its own stage, on all repeats of the run together (RRE_REFINE, loop.nf). Without it, say so
+        ##Refinement: its own stage, on all repeats of the run together (REFINE, loop.nf). Without it, say so
         if [ -z "\${Reason}" ] && [ ${params.refineRounds} -eq 0 ];then
             Reason="Refinement skipped (--refineRounds 0)"
         fi
@@ -117,7 +117,7 @@ process RRE_FinalModel {
  */
 
 //Ladder models: edge trim, merge of near-identical models, and the seed sequences of the models kept
-process RRE_RefineLadders {
+process prepareLadders {
     label "RRE_Refinement"
 
     input:
@@ -139,7 +139,7 @@ process RRE_RefineLadders {
 
 //Genome search with models, each model on its own: one task per model (or per --refineSearchBatch models), so that
 //the searches of a round run side by side
-process RRE_RefineSearch {
+process searchModels {
     label "RRE_Refinement"
     tag "${What}"
 
@@ -172,7 +172,7 @@ process RRE_RefineSearch {
 }
 
 //Joined sequences: the hits of each ladder model that are parts of one copy, as one sequence
-process RRE_RefineJoin {
+process joinHits {
     label "RRE_Refinement"
 
     input:
@@ -200,7 +200,7 @@ process RRE_RefineJoin {
 //Model of a round: the sequences of each repeat's set aligned to its ladder model. A build that fails on its data
 //keeps the model of the round before; a build that is killed (out of memory or time) fails the task, which is run
 //again with more memory (BuildModel.sh)
-process RRE_RefineBuild {
+process buildModels {
     label "RRE_Refinement"
     tag "round ${Round}"
 
@@ -227,7 +227,7 @@ process RRE_RefineBuild {
 }
 
 //Competition of a round, and the set of every repeat for the next round
-process RRE_RefineCompete {
+process assignHits {
     label "RRE_Refinement"
     tag "round ${Round}"
 
@@ -258,7 +258,7 @@ process RRE_RefineCompete {
 
 //Final competition, after the search with the models of the last round: models under --refineMinWon are dropped and
 //the competition is repeated without them until none drops
-process RRE_RefineFinal {
+process assignFinalHits {
     label "RRE_Refinement"
 
     input:
@@ -268,7 +268,7 @@ process RRE_RefineFinal {
     path(Utils)
 
     output:
-    path("{final.tsv,final_passes.tsv,final_kept.txt}")
+    path("{final.tsv,final_passes.tsv,final_kept.txt,final_won.tsv}")
 
     script:
     """
@@ -280,7 +280,7 @@ process RRE_RefineFinal {
 //Results: <outDir>/Refinement (tables, the refined models of the run) and RefinedModel/ of every repeat kept. Its last
 //file is Refinement/DONE: the results are complete only with it. Not cached: a run that is resumed writes the results
 //and DONE again, so DONE always says that the stage finished in this launch (a caller can remove it before the launch)
-process RRE_RefineWrite {
+process writeRefinedModels {
     label "RRE_Refinement"
     cache false
 

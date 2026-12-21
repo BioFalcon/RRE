@@ -18,12 +18,12 @@
  * Nextflow cannot repeat a workflow a variable number of times, so the round is included five times (--refineRounds
  * 1 to 5) and used as often as asked.
  */
-include { RRE_RefineLadders; RRE_RefineJoin; RRE_RefineFinal; RRE_RefineWrite } from './main.nf'
-include { RRE_RefineSearch as RRE_RefineSearch_Ladder } from './main.nf'
-include { REFINE_ROUND as REFINE_ROUND0; REFINE_ROUND as REFINE_ROUND1; REFINE_ROUND as REFINE_ROUND2 } from './round.nf'
-include { REFINE_ROUND as REFINE_ROUND3; REFINE_ROUND as REFINE_ROUND4; REFINE_BUILD_SEARCH as REFINE_LAST } from './round.nf'
+include { prepareLadders; joinHits; assignFinalHits; writeRefinedModels } from './main.nf'
+include { searchModels as searchLadders } from './main.nf'
+include { ROUND as ROUND0; ROUND as ROUND1; ROUND as ROUND2 } from './round.nf'
+include { ROUND as ROUND3; ROUND as ROUND4; BUILD_SEARCH as LAST } from './round.nf'
 
-workflow RRE_REFINE {
+workflow REFINE {
     take:
     Finals     //(Repeat, alignment of its final model, its HMM, its seed alignment) of every repeat with a final model
     HMMRDB
@@ -38,69 +38,69 @@ workflow RRE_REFINE {
     def byName = { f -> tuple( f.name.replaceAll( /\.(hmm|fa|bed)$/, '' ), f ) }
 
     //1. Ladder models
-    RRE_RefineLadders( Finals.flatMap { [ it[1], it[2] ] }.collect(), Finals.map { it[3] }.collect(), Utils )
-    Ladders   = RRE_RefineLadders.out.Ladders.flatten().map( byName )
-    SeedFiles = RRE_RefineLadders.out.Seeds.collect()
+    prepareLadders( Finals.flatMap { [ it[1], it[2] ] }.collect(), Finals.map { it[3] }.collect(), Utils )
+    Ladders   = prepareLadders.out.Ladders.flatten().map( byName )
+    SeedFiles = prepareLadders.out.Seeds.collect()
 
     //2. Search with the ladder models, joined sequences
     Batch = params.refineSearchBatch as int
     LadderBatches = Batch <= 1 ? Ladders.map { [ it[1] ] } :
                     Ladders.toSortedList { a, b -> a[0] <=> b[0] }.flatMap { it.collate( Batch ) }.map { b -> b.collect { it[1] } }
-    RRE_RefineSearch_Ladder( LadderBatches.map { hmms -> tuple( "ladder models", hmms ) }, HMMRDB )
-    RRE_RefineJoin( RRE_RefineSearch_Ladder.out.flatten().collect(), RRE_RefineLadders.out.Ladders.collect(), Utils )
-    Joined = RRE_RefineJoin.out.Joined.first()
+    searchLadders( LadderBatches.map { hmms -> tuple( "ladder models", hmms ) }, HMMRDB )
+    joinHits( searchLadders.out.flatten().collect(), prepareLadders.out.Ladders.collect(), Utils )
+    Joined = joinHits.out.Joined.first()
 
     //3. and 4. Rounds: sets of round 0 = the seed sequences
-    Sets   = RRE_RefineLadders.out.Seeds.flatten().map( byName )
+    Sets   = prepareLadders.out.Seeds.flatten().map( byName )
     Models = Channel.empty()
     Cols   = Channel.empty()
-    Tables = RRE_RefineLadders.out.Tables.flatten().mix( RRE_RefineJoin.out.Table )
+    Tables = prepareLadders.out.Tables.flatten().mix( joinHits.out.Table )
     if ( Rounds >= 1 ) {
-        REFINE_ROUND0( 0, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
-        Sets = REFINE_ROUND0.out.Sets; Models = REFINE_ROUND0.out.Models
-        Cols = Cols.mix( REFINE_ROUND0.out.Cols ); Tables = Tables.mix( REFINE_ROUND0.out.Table )
+        ROUND0( 0, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        Sets = ROUND0.out.Sets; Models = ROUND0.out.Models
+        Cols = Cols.mix( ROUND0.out.Cols ); Tables = Tables.mix( ROUND0.out.Table )
     }
     if ( Rounds >= 2 ) {
-        REFINE_ROUND1( 1, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
-        Sets = REFINE_ROUND1.out.Sets; Models = REFINE_ROUND1.out.Models
-        Cols = Cols.mix( REFINE_ROUND1.out.Cols ); Tables = Tables.mix( REFINE_ROUND1.out.Table )
+        ROUND1( 1, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        Sets = ROUND1.out.Sets; Models = ROUND1.out.Models
+        Cols = Cols.mix( ROUND1.out.Cols ); Tables = Tables.mix( ROUND1.out.Table )
     }
     if ( Rounds >= 3 ) {
-        REFINE_ROUND2( 2, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
-        Sets = REFINE_ROUND2.out.Sets; Models = REFINE_ROUND2.out.Models
-        Cols = Cols.mix( REFINE_ROUND2.out.Cols ); Tables = Tables.mix( REFINE_ROUND2.out.Table )
+        ROUND2( 2, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        Sets = ROUND2.out.Sets; Models = ROUND2.out.Models
+        Cols = Cols.mix( ROUND2.out.Cols ); Tables = Tables.mix( ROUND2.out.Table )
     }
     if ( Rounds >= 4 ) {
-        REFINE_ROUND3( 3, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
-        Sets = REFINE_ROUND3.out.Sets; Models = REFINE_ROUND3.out.Models
-        Cols = Cols.mix( REFINE_ROUND3.out.Cols ); Tables = Tables.mix( REFINE_ROUND3.out.Table )
+        ROUND3( 3, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        Sets = ROUND3.out.Sets; Models = ROUND3.out.Models
+        Cols = Cols.mix( ROUND3.out.Cols ); Tables = Tables.mix( ROUND3.out.Table )
     }
     if ( Rounds >= 5 ) {
-        REFINE_ROUND4( 4, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
-        Sets = REFINE_ROUND4.out.Sets; Models = REFINE_ROUND4.out.Models
-        Cols = Cols.mix( REFINE_ROUND4.out.Cols ); Tables = Tables.mix( REFINE_ROUND4.out.Table )
+        ROUND4( 4, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        Sets = ROUND4.out.Sets; Models = ROUND4.out.Models
+        Cols = Cols.mix( ROUND4.out.Cols ); Tables = Tables.mix( ROUND4.out.Table )
     }
 
     //5. The models of the last round, the final search and the final competition
-    REFINE_LAST( Rounds, Ladders, Sets, Models, HMMRDB, Genome, FAIndex, Utils, HandRF )
-    RRE_RefineFinal( Rounds, REFINE_LAST.out.Hits.collect(), Joined, Utils )
+    LAST( Rounds, Ladders, Sets, Models, HMMRDB, Genome, FAIndex, Utils, HandRF )
+    assignFinalHits( Rounds, LAST.out.Hits.collect(), Joined, Utils )
 
     //Results
-    RRE_RefineWrite( Rounds,
-                     REFINE_LAST.out.Models.map { it[1] }.collect(),
-                     Cols.mix( REFINE_LAST.out.Cols ).collect(),
-                     Tables.mix( RRE_RefineFinal.out.flatten() ).collect(),
-                     REFINE_LAST.out.Hits.collect(),
+    writeRefinedModels( Rounds,
+                     LAST.out.Models.map { it[1] }.collect(),
+                     Cols.mix( LAST.out.Cols ).collect(),
+                     Tables.mix( assignFinalHits.out.flatten() ).collect(),
+                     LAST.out.Hits.collect(),
                      outDir,
                      Utils )
 
     //A round in which no model could be built leaves the steps after it without input: the stage would end without
     //results and without an error. Stop the run instead
-    Finals.count().combine( RRE_RefineWrite.out.count() ).subscribe { n, written ->
+    Finals.count().combine( writeRefinedModels.out.count() ).subscribe { n, written ->
         if ( n > 0 && written == 0 )
-            error "Refinement: ${n} repeats went in but no result was written. No model could be built in one of the rounds: see the output of the RRE_RefineBuild tasks"
+            error "Refinement: ${n} repeats went in but no result was written. No model could be built in one of the rounds: see the output of the buildModels tasks"
     }
 
     emit:
-    Done = RRE_RefineWrite.out
+    Done = writeRefinedModels.out
 }

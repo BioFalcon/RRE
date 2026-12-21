@@ -1,4 +1,4 @@
-process RRE_RecursiveExtension {
+process recursiveExtension {
     label "RRE_Extension"
     tag "${RepeatID}"
 

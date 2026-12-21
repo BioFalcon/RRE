@@ -1,4 +1,4 @@
-process RRE_CurationReport {
+process makeCurationReport {
     label "preprosessing_low"
 
     input:

@@ -1,4 +1,4 @@
-process HMMDBBuild {
+process makeHmmerDB {
     label "HMMDBBuild"
 
     input:

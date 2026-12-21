@@ -1,4 +1,4 @@
-process WorkDirPrep{
+process prepareWorkDir{
     label 'local'
 
     input:

@@ -6,7 +6,7 @@ Usage: WriteRefined.py --rounds <n> --models <dir> --cols <dir> --tables <dir> -
              .RFclean.aln.fa, .support.tsv (BuildModel.sh)
   --cols     <Repeat>.r<round>.cols.tsv of every model built, all rounds (BuildModel.sh)
   --tables   ladders.tsv, merge.tsv, merge_pairs.tsv, merge_blocked.tsv, joined.tsv, sets_r<round>.tsv (NextSets.py, the
-             competition of each round), final.tsv and final_passes.tsv (FinalCompetition.py)
+             competition of each round), final.tsv, final_passes.tsv and final_won.tsv (FinalCompetition.py)
   --hits     <Repeat>.tbl.gz, the final genome search of every model (nhmmer --tblout)
 
 Writes <outDir>/Refinement/:
@@ -38,7 +38,7 @@ N = a.rounds
 R = os.path.join(a.outDir, "Refinement"); os.makedirs(R, exist_ok=True)
 DONE = os.path.join(R, "DONE")
 if os.path.exists(DONE): os.remove(DONE)
-for f in ("ladders.tsv", "ladders.consensus.fa", "merge.tsv", "merge_pairs.tsv", "merge_blocked.tsv", "joined.tsv", "final.tsv", "final_passes.tsv"):
+for f in ("ladders.tsv", "ladders.consensus.fa", "merge.tsv", "merge_pairs.tsv", "merge_blocked.tsv", "joined.tsv", "final.tsv", "final_passes.tsv", "final_won.tsv"):
     if os.path.exists(os.path.join(a.tables, f)): shutil.copyfile(os.path.join(a.tables, f), os.path.join(R, f))
 ladders = table(os.path.join(a.tables, "ladders.tsv")); merge = table(os.path.join(a.tables, "merge.tsv"))
 final = table(os.path.join(a.tables, "final.tsv"))

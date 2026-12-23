@@ -18,8 +18,9 @@
  * Nextflow cannot repeat a workflow a variable number of times, so the round is included five times (--refineRounds
  * 1 to 5) and used as often as asked.
  */
-include { prepareLadders; joinHits; assignFinalHits; writeRefinedModels } from './main.nf'
+include { prepareLadders; splitGenome; joinHits; assignFinalHits; writeRefinedModels } from './main.nf'
 include { searchModels as searchLadders } from './main.nf'
+include { splitSearches; searchTasks } from './search.nf'
 include { ROUND as ROUND0; ROUND as ROUND1; ROUND as ROUND2 } from './round.nf'
 include { ROUND as ROUND3; ROUND as ROUND4; BUILD_SEARCH as LAST } from './round.nf'
 
@@ -37,16 +38,21 @@ workflow REFINE {
     Rounds = params.refineRounds as int
     def byName = { f -> tuple( f.name.replaceAll( /\.(hmm|fa|bed)$/, '' ), f ) }
 
+    //The genome in parts, for the searches of long models (search.nf)
+    Parts = Channel.value( [] ); GenomeMb = Channel.value( [] )
+    if ( splitSearches() ) {
+        splitGenome( Genome, FAIndex, Utils )
+        Parts    = splitGenome.out.Parts.map { it instanceof List ? it : [ it ] }
+        GenomeMb = splitGenome.out.Size
+    }
+
     //1. Ladder models
     prepareLadders( Finals.flatMap { [ it[1], it[2] ] }.collect(), Finals.map { it[3] }.collect(), Utils )
     Ladders   = prepareLadders.out.Ladders.flatten().map( byName )
     SeedFiles = prepareLadders.out.Seeds.collect()
 
     //2. Search with the ladder models, joined sequences
-    Batch = params.refineSearchBatch as int
-    LadderBatches = Batch <= 1 ? Ladders.map { [ it[1] ] } :
-                    Ladders.toSortedList { a, b -> a[0] <=> b[0] }.flatMap { it.collate( Batch ) }.map { b -> b.collect { it[1] } }
-    searchLadders( LadderBatches.map { hmms -> tuple( "ladder models", hmms ) }, HMMRDB )
+    searchLadders( searchTasks( "ladder models", Ladders, HMMRDB, Parts ), GenomeMb )
     joinHits( searchLadders.out.flatten().collect(), prepareLadders.out.Ladders.collect(), Utils )
     Joined = joinHits.out.Joined.first()
 
@@ -56,33 +62,33 @@ workflow REFINE {
     Cols   = Channel.empty()
     Tables = prepareLadders.out.Tables.flatten().mix( joinHits.out.Table )
     if ( Rounds >= 1 ) {
-        ROUND0( 0, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        ROUND0( 0, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
         Sets = ROUND0.out.Sets; Models = ROUND0.out.Models
         Cols = Cols.mix( ROUND0.out.Cols ); Tables = Tables.mix( ROUND0.out.Table )
     }
     if ( Rounds >= 2 ) {
-        ROUND1( 1, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        ROUND1( 1, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
         Sets = ROUND1.out.Sets; Models = ROUND1.out.Models
         Cols = Cols.mix( ROUND1.out.Cols ); Tables = Tables.mix( ROUND1.out.Table )
     }
     if ( Rounds >= 3 ) {
-        ROUND2( 2, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        ROUND2( 2, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
         Sets = ROUND2.out.Sets; Models = ROUND2.out.Models
         Cols = Cols.mix( ROUND2.out.Cols ); Tables = Tables.mix( ROUND2.out.Table )
     }
     if ( Rounds >= 4 ) {
-        ROUND3( 3, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        ROUND3( 3, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
         Sets = ROUND3.out.Sets; Models = ROUND3.out.Models
         Cols = Cols.mix( ROUND3.out.Cols ); Tables = Tables.mix( ROUND3.out.Table )
     }
     if ( Rounds >= 5 ) {
-        ROUND4( 4, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Genome, FAIndex, Utils, HandRF )
+        ROUND4( 4, Ladders, Sets, Models, SeedFiles, Joined, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
         Sets = ROUND4.out.Sets; Models = ROUND4.out.Models
         Cols = Cols.mix( ROUND4.out.Cols ); Tables = Tables.mix( ROUND4.out.Table )
     }
 
     //5. The models of the last round, the final search and the final competition
-    LAST( Rounds, Ladders, Sets, Models, HMMRDB, Genome, FAIndex, Utils, HandRF )
+    LAST( Rounds, Ladders, Sets, Models, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
     assignFinalHits( Rounds, LAST.out.Hits.collect(), Joined, Utils )
 
     //Results

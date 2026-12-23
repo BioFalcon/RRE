@@ -137,20 +137,41 @@ process prepareLadders {
     """
 }
 
-//Genome search with models, each model on its own: one task per model (or per --refineSearchBatch models), so that
-//the searches of a round run side by side
+//The genome in parts of whole sequences, for the searches of long models (search.nf)
+process splitGenome {
+    label "RRE_Refinement"
+
+    input:
+    path(Genome)
+    path(GenomeIndex)
+    path(Utils)
+
+    output:
+    path("parts/*.fa")     , emit: Parts
+    path("parts/genome.Mb"), emit: Size
+
+    script:
+    """
+    python3 ${Utils}/SplitGenome.py --genome ${Genome} --fai ${GenomeIndex} --parts ${params.refineSearchParts} --out parts
+    """
+}
+
+//Genome search with models, each model on its own: one task per model (or per --refineSearchBatch models), and for a
+//long model one task per part of the genome, so that the searches of a round run side by side (search.nf)
 process searchModels {
     label "RRE_Refinement"
     tag "${What}"
 
     input:
-    tuple val(What), path(Models, stageAs: 'models/*')
-    path(HMMDB)
+    tuple val(What), path(Models, stageAs: 'models/*'), val(Part), path(Target)
+    path(GenomeMb)
 
     output:
     path("tbl/*.tbl.gz")
 
     script:
+    //A part of the genome: E-values for the size of the whole genome
+    def Size = Part ? "-Z \$(cat ${GenomeMb})" : ""
     """
     #Models as files (<Repeat>.hmm) or in the folder of their build (<Repeat>/<Repeat>.hmm)
     mkdir -p tbl
@@ -161,11 +182,11 @@ process searchModels {
             --seed 1992 \\
             --noali \\
             --notextw \\
-            -E ${params.hmmEValue} \\
+            -E ${params.hmmEValue} ${Size} \\
             --tblout \${n}.tbl \\
             \${m} \\
-            HMMDB_Genome > /dev/null
-        gzip -c \${n}.tbl > tbl/\${n}.tbl.gz
+            ${Target} > /dev/null
+        gzip -c \${n}.tbl > tbl/\${n}${Part}.tbl.gz
         rm \${n}.tbl
     done
     """
@@ -186,8 +207,9 @@ process joinHits {
 
     script:
     """
+    python3 ${Utils}/MergeParts.py --tables tbl --out tables
     python3 ${Utils}/JoinHits.py \\
-        --tables tbl \\
+        --tables tables \\
         --ladders ladders \\
         --out joined \\
         --gap ${params.refineJoinGap} \\
@@ -245,8 +267,9 @@ process assignHits {
 
     script:
     """
+    python3 ${Utils}/MergeParts.py --tables tbl --out tables
     #Only the hits inside the model's own joined sequences compete
-    python3 ${Utils}/EligibleHits.py --tables tbl --joined ${Joined} --out eligible --maxE ${params.hmmEValue}
+    python3 ${Utils}/EligibleHits.py --tables tables --joined ${Joined} --out eligible --maxE ${params.hmmEValue}
     #Every hit to the model that scores best at its locus (bit score per model position)
     python3 ${Utils}/AssignHits.py --tables eligible --round ${Round} --max-e ${params.hmmEValue} --min-len 50 \\
         --contain 0.5 --min-hits 1 --score perModelPosition
@@ -272,7 +295,8 @@ process assignFinalHits {
 
     script:
     """
-    python3 ${Utils}/FinalCompetition.py --tables tbl --joined ${Joined} --round ${Round} --minWon ${params.refineMinWon} \\
+    python3 ${Utils}/MergeParts.py --tables tbl --out merged
+    python3 ${Utils}/FinalCompetition.py --tables merged --joined ${Joined} --round ${Round} --minWon ${params.refineMinWon} \\
         --maxE ${params.hmmEValue}
     """
 }
@@ -289,7 +313,7 @@ process writeRefinedModels {
     path(Models, stageAs: 'models/*')
     path(Cols, stageAs: 'cols/*')
     path(Tables, stageAs: 'tables/*')
-    path(Hits, stageAs: 'hits/*')
+    path(Hits, stageAs: 'tbl/*')
     path(outDir)
     path(Utils)
 
@@ -298,6 +322,7 @@ process writeRefinedModels {
 
     script:
     """
+    python3 ${Utils}/MergeParts.py --tables tbl --out hits
     python3 ${Utils}/WriteRefined.py --rounds ${Rounds} --models models --cols cols --tables tables --hits hits --outDir ${outDir}
     > REFINED.DONE
     """

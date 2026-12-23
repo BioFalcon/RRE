@@ -396,6 +396,11 @@ while [ ${Family} -lt ${NumFamilies} ];do
         AnchoredLowStreak=0
         AnchoredHistory=""
         AnchoredFirst=True
+        #A side that continues after its task was stopped (time limit) goes on with those of its last finished round
+        AnchorState=./Round_$(echo ${CurrRound} | awk '{printf "%02d\n", $1-1}')/AnchorState
+        if [ -f ${AnchorState} ];then
+            read -r AnchoredLowStreak AnchoredFirst AnchoredHistory < ${AnchorState}
+        fi
 
         #Main loop
         while [ ${BreakNow} == "False" ] && [ ${SkipRounds} == "No" ];do
@@ -840,6 +845,7 @@ while [ ${Family} -lt ${NumFamilies} ];do
             fi
 
             #Make check for this round
+            echo ${AnchoredLowStreak} ${AnchoredFirst} ${AnchoredHistory} > ./Round_${CurrRound}/AnchorState
             > ./Round_${CurrRound}/GoodCHECK
 
             #Increase round number

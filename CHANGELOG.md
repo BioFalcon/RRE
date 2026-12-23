@@ -169,6 +169,18 @@ are unchanged. New command line options are listed in the README under
   log names it.
 - The per-repeat step is now `RRE_FinalModel` (label `RRE_FinalModel`); the label
   `RRE_Refinement` is used by the steps of the new stage.
+- **Long models are searched against parts of the genome** (`--refineSearchParts`, default 8;
+  `modules/04_OldExt/02_Refinement/search.nf`). A round waits for its slowest search, and a few
+  long, abundant models took far longer than the rest. A model whose match columns times the
+  bases of the genome reach `--refineSplitLoad` (5e11) is searched in one task per part; the
+  parts hold whole sequences (`SplitGenome.py`), get the size of the whole genome (`nhmmer -Z`)
+  and are put together where the tables are read (`MergeParts.py`).
+- **Shorter time limits on the first attempt, for genomes up to 600 MB** (`nextflow.config`):
+  2 h for the AncientMode extension (was 8 h), 1 h for the searches and builds (was 4 h) and
+  for the other steps of the refinement (was 2 h). Later attempts keep their limits.
+- An extension that is stopped and run again keeps the anchored support of its earlier rounds
+  (`Round_<n>/AnchorState`). Before, the rounds in a row with low support and the counts of
+  copies started from nothing, so a side could stop later than in a run without a stop.
 
 ### Merged model
 - **Rounds are stitched, not re-aligned** (`utils/StitchMerge.py`). Re-aligning each

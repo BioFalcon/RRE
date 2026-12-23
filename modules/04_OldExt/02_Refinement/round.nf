@@ -3,11 +3,7 @@
  * with each model, the models compete for their copies and each gets its set for the next round.
  */
 include { buildModels; searchModels; assignHits } from './main.nf'
-
-//Items in tasks of <n>: one per task as they arrive, or in name order (the same batches when the run is resumed)
-def refineBatches( ch, n ) {
-    return n <= 1 ? ch.map { [ it ] } : ch.toSortedList { a, b -> a[0] <=> b[0] }.flatMap { it.collate( n ) }
-}
+include { refineBatches; searchTasks } from './search.nf'
 
 workflow BUILD_SEARCH {
     take:
@@ -16,6 +12,8 @@ workflow BUILD_SEARCH {
     Sets       //(Repeat, set of this round: <Repeat>.fa or <Repeat>.bed)
     Models     //(Repeat, folder of its model of the round before); empty in round 0
     HMMRDB
+    Parts      //the parts of the genome (a list), and the file with its size
+    GenomeMb
     Genome
     FAIndex
     Utils
@@ -28,8 +26,7 @@ workflow BUILD_SEARCH {
                          .map { b -> tuple( Round, b.collect { it[1] }, b.collect { it[2] }, b.collect { it[3] }.findAll { it != null } ) },
                      Genome, FAIndex, Utils, HandRF )
     Built = buildModels.out.Models.flatten().map { d -> tuple( d.name, d ) }
-    searchModels( refineBatches( Built, params.refineSearchBatch as int ).map { b -> tuple( "round ${Round}", b.collect { it[1] } ) },
-                      HMMRDB )
+    searchModels( searchTasks( "round ${Round}", Built, HMMRDB, Parts ), GenomeMb )
 
     emit:
     Models = Built
@@ -46,13 +43,15 @@ workflow ROUND {
     SeedFiles  //the seed sequences of every repeat in the loop (a list)
     Joined     //folder with the joined sequences of every repeat
     HMMRDB
+    Parts
+    GenomeMb
     Genome
     FAIndex
     Utils
     HandRF
 
     main:
-    BUILD_SEARCH( Round, Ladders, Sets, Models, HMMRDB, Genome, FAIndex, Utils, HandRF )
+    BUILD_SEARCH( Round, Ladders, Sets, Models, HMMRDB, Parts, GenomeMb, Genome, FAIndex, Utils, HandRF )
     assignHits( Round, BUILD_SEARCH.out.Hits.collect(), Joined, Sets.map { it[1] }.collect(), SeedFiles, Utils )
 
     emit:

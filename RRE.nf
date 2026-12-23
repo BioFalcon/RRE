@@ -52,6 +52,8 @@ def helpMessage() {
   --refineMinWon          Min. joined sequences a model must win: under it, it goes back to its seed sequences
                           in the next round and is dropped in the final competition (default:10)
   --refineSearchBatch     Models per genome search task of the refinement (default:1, every model on its own)
+  --refineSearchParts     Long models are searched against this many parts of the genome, one task each; the hits
+                          are the same (default:8; 1: no parts)
   (further --refine* options: README.md)
   
 
@@ -124,6 +126,9 @@ params.refineJoinGap               = 1000   //Hits of a ladder model within this
 params.refineJoinSlack             = 20     //... if the next hit starts on the ladder not more than this before the end of the hit before it
 params.refineJoinMaxLength         = 3      //... and the joined sequence is not longer than this x the ladder (0: no limit)
 params.refineSearchBatch           = 1      //Models per genome search task (1: every model its own task)
+params.refineSearchParts           = 8      //Long models are searched against this many parts of the genome, one task each (1: no parts;
+                                            //only with --hmmerIndex fasta)
+params.refineSplitLoad             = 5e11   //... a model is long if its columns x the bases of the genome reach this (2,000 columns at 250 Mb)
 params.refineBuildBatch            = 10     //Models per build task
 params.refineIterations            = ""     //Removed (iterations of the old refinement of each model on its own): use --refineRounds
 params.curationIdentityExp        = 1.4    //AncientMode alignment cleaning (MSACuration.py) in the extension rounds: column score is

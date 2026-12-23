@@ -352,6 +352,15 @@ while [ ${Family} -lt ${NumFamilies} ];do
                 ${ExtensionSize} \
                 ./Round_00/08_CurrentConsensi.${LowerCase}.Round00.ExtendedSide.Coord
 
+            ##Both sides normally start from the same model (only its DATE differs if it was built twice):
+            ##the right side takes over the hits that the left side found with it
+            LeftStart=${LeftDir}/Family_${Family}/Round_00/05_CurrentConsensi.Left.Round00.Extended
+            if [[ $1 == "Right" ]] && [ -f ${LeftStart}.tblout ] && \
+                cmp -s <( grep -v "^DATE" ${LeftStart}.hmm ) \
+                       <( grep -v "^DATE" ./Round_00/05_CurrentConsensi.${LowerCase}.Round00.Extended.hmm );then
+                cp ${LeftStart}.tblout ./Round_00/05_CurrentConsensi.${LowerCase}.Round00.Extended.tblout
+            fi
+
             echo 0 > ./Round_00/NextRetryLevel
 
             ##Make check
@@ -420,24 +429,32 @@ while [ ${Family} -lt ${NumFamilies} ];do
             AnchoredStop=False
             echo -e "\n${LowerCase} round ${CurrRound}: retry level ${RetryLevel} (flank ${RoundExt}, ${RoundSample} copies, bits > ${RoundMinBits})"
 
-            #HMMER Search
-            nhmmer \
-            --cpu ${CPU} \
-            --tblout ./Round_${CurrRound}/00_CurrentConsensi.${LowerCase}.Round${CurrRound}.hmmout \
-            --notextw \
-            --noali \
-            --seed 1992 \
-            ./Round_${PrevRound}/05_CurrentConsensi.${LowerCase}.Round${PrevRound}.Extended.hmm \
-            ../Staging/HMMDB_Genome  > /dev/null
+            #HMMER Search. The table is kept next to the model it was made with, so that the same model is not
+            #searched twice: a retry starts from the model of the round before the failed one, and the right side
+            #from the first model of the left side. Only a finished search gets the final name
+            ModelHits=./Round_${PrevRound}/05_CurrentConsensi.${LowerCase}.Round${PrevRound}.Extended.tblout
+            if [ -f ${ModelHits} ];then
+                echo -e "\nThis model was already searched, using its hits"
+            else
+                nhmmer \
+                --cpu ${CPU} \
+                --tblout ${ModelHits}.tmp \
+                --notextw \
+                --noali \
+                --seed 1992 \
+                ./Round_${PrevRound}/05_CurrentConsensi.${LowerCase}.Round${PrevRound}.Extended.hmm \
+                ../Staging/HMMDB_Genome  > /dev/null
 
-            ErrorCode=$?
-            if [ ${ErrorCode} -ne 0 ];then
-                echo -e "\nHMMER search failed, exiting"
-                exit ${ErrorCode}
+                ErrorCode=$?
+                if [ ${ErrorCode} -ne 0 ];then
+                    echo -e "\nHMMER search failed, exiting"
+                    exit ${ErrorCode}
+                fi
+                mv ${ModelHits}.tmp ${ModelHits}
             fi
             
             #Format HMMER output
-            sed '/#/d; s/\s\{1,\}/\t/g' ./Round_${CurrRound}/00_CurrentConsensi.${LowerCase}.Round${CurrRound}.hmmout | \
+            sed '/#/d; s/\s\{1,\}/\t/g' ${ModelHits} | \
             awk -v MinBits=${RoundMinBits} '$14 > MinBits {print}' \
             > ./Round_${CurrRound}/00_CurrentConsensi.${LowerCase}.Round${CurrRound}.hmmout.tmp
             
@@ -819,6 +836,7 @@ while [ ${Family} -lt ${NumFamilies} ];do
                 for File in 02_CurrentConsensi.${LowerCase}.RoundXX.Extended.bed \
                             05_CurrentConsensi.${LowerCase}.RoundXX.Extended.aln.fa \
                             05_CurrentConsensi.${LowerCase}.RoundXX.Extended.hmm \
+                            05_CurrentConsensi.${LowerCase}.RoundXX.Extended.tblout \
                             05_CurrentConsensi.${LowerCase}.RoundXX.Extended.Consensus.fa \
                             07_CurrentConsensi.${LowerCase}.RoundXX.Extended.Curated.aln.fa \
                             07_CurrentConsensi.${LowerCase}.RoundXX.Extended.Curated.Consensus.fa \
@@ -847,6 +865,9 @@ while [ ${Family} -lt ${NumFamilies} ];do
             #Make check for this round
             echo ${AnchoredLowStreak} ${AnchoredFirst} ${AnchoredHistory} > ./Round_${CurrRound}/AnchorState
             > ./Round_${CurrRound}/GoodCHECK
+
+            #The hits of the previous model are not needed any more, except those of the first one (right side)
+            [ ${PrevRound} == "00" ] || rm -f ${ModelHits}
 
             #Increase round number
             CurrRound=$(echo ${CurrRound} | awk '{printf "%02d\n", $1+1}')

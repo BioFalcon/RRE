@@ -446,6 +446,10 @@ while [ ${Family} -lt ${NumFamilies} ];do
                 ../Staging/HMMDB_Genome  > /dev/null
 
                 ErrorCode=$?
+                #A complete table ends with "# [ok]" (a full disk can cut it short without an error from nhmmer)
+                if [ ${ErrorCode} -eq 0 ] && [[ $( tail -n 1 ${ModelHits}.tmp ) != "# [ok]" ]];then
+                    ErrorCode=1
+                fi
                 if [ ${ErrorCode} -ne 0 ];then
                     echo -e "\nHMMER search failed, exiting"
                     exit ${ErrorCode}

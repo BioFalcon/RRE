@@ -173,8 +173,9 @@ are unchanged. New command line options are listed in the README under
   `modules/04_OldExt/02_Refinement/search.nf`). A round waits for its slowest search, and a few
   long, abundant models took far longer than the rest. A model whose match columns times the
   bases of the genome reach `--refineSplitLoad` (5e11) is searched in one task per part; the
-  parts hold whole sequences (`SplitGenome.py`), get the size of the whole genome (`nhmmer -Z`)
-  and are put together where the tables are read (`MergeParts.py`).
+  parts hold whole sequences, get the size of the whole genome (`nhmmer -Z`) and start with Ns
+  that keep nhmmer's reading blocks where they are in the whole genome (`SplitGenome.py`), so the
+  hits are the same. They are put together where the tables are read (`MergeParts.py`).
 - **Shorter time limits on the first attempt, for genomes up to 600 MB** (`nextflow.config`):
   2 h for the AncientMode extension (was 8 h), 1 h for the searches and builds (was 4 h) and
   for the other steps of the refinement (was 2 h). Later attempts keep their limits.

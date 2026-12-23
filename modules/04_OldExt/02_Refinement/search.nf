@@ -6,9 +6,12 @@
  * round. A model whose columns times the bases of the genome reach --refineSplitLoad is therefore searched against
  * --refineSearchParts parts of the genome (splitGenome), one task each. The other models are searched against the
  * whole genome, --refineSearchBatch models per task. The parts hold whole sequences and are searched with the size of
- * the whole genome (nhmmer -Z), so the hits are the same, up to the small changes nhmmer also shows when the sequences
- * of a genome are in another order (0.1 bit or one base at the end of a few hits). MergeParts.py puts the tables of the
- * parts together where they are read.
+ * the whole genome (nhmmer -Z). The hits are nearly the same, not identical: nhmmer reads its target in blocks that run
+ * on across sequences, so some hits end elsewhere or score differently, as they also do when the sequences of a genome
+ * are in another order. In a 246 Mb genome, for a model of 5,836 columns with 25,300 hits, 96% of the hits were
+ * identical, 3% had the same alignment with another envelope or score (up to 1.5 bits), and 1% differed in the
+ * alignment ends or were found in one of the two searches only. MergeParts.py puts the tables of the parts together
+ * where they are read.
  */
 
 //Are long models searched against parts of the genome? (an FM-index is one file, and is not split)

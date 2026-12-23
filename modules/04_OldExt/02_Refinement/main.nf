@@ -170,8 +170,9 @@ process searchModels {
     path("tbl/*.tbl.gz")
 
     script:
-    //A part of the genome: E-values for the size of the whole genome
-    def Size = Part ? "-Z \$(cat ${GenomeMb})" : ""
+    //A part of the genome: E-values for the size of the whole genome. --dna: nhmmer guesses the alphabet from the first
+    //sequence of its target and stops if that has only a few bases, as the first contig of a part can have
+    def Size = Part ? "--dna -Z \$(cat ${GenomeMb})" : ""
     """
     #Models as files (<Repeat>.hmm) or in the folder of their build (<Repeat>/<Repeat>.hmm)
     mkdir -p tbl

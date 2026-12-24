@@ -2,8 +2,8 @@
 """Refinement (AncientMode): one hit table per model, from searches of the whole genome and of its parts.
 
 --tables: <model>.tbl.gz (a search of the whole genome; linked as it is) and <model>.part_<k>of<n>.tbl.gz (one search
-per part of the genome, search.nf). The hits of the parts are merged by E-value, as nhmmer sorts them; hits on one
-contig, which all come from one part, keep their order. Stops if a part of a model is missing.
+per part of the genome, search.nf). The hits of the parts are merged by E-value and score, as nhmmer sorts them; hits on
+one contig, which all come from one part, keep their order. Stops if a part of a model is missing.
 Writes <out>/<model>.tbl.gz.
 
 Usage: MergeParts.py --tables <dir> --out <dir>
@@ -26,6 +26,10 @@ def hits(path):
         for line in fh:
             if line[0] != "#" and line.strip(): yield line
 
+def rank(line):
+    x = line.split()
+    return float(x[12]), -float(x[13])
+
 for model, P in parts.items():
     n = next(iter(P.values()))[1]
     if sorted(P) != list(range(1, n + 1)) or any(v[1] != n for v in P.values()) or os.path.lexists(os.path.join(a.out, model + ".tbl.gz")):
@@ -34,4 +38,4 @@ for model, P in parts.items():
         head = [l for _, l in zip(range(2), fh) if l[0] == "#"]          # the two header lines of nhmmer
     with gzip.open(os.path.join(a.out, model + ".tbl.gz"), "wt") as o:
         o.writelines(head)
-        o.writelines(heapq.merge(*(hits(os.path.join(a.tables, P[k][0])) for k in sorted(P)), key=lambda l: float(l.split()[12])))
+        o.writelines(heapq.merge(*(hits(os.path.join(a.tables, P[k][0])) for k in sorted(P)), key=rank))

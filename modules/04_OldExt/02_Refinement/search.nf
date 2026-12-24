@@ -5,10 +5,10 @@
  * of the model, the size of the genome and the number of hits, so a few long, abundant models set the time of every
  * round. A model whose columns times the bases of the genome reach --refineSplitLoad is therefore searched against
  * --refineSearchParts parts of the genome (splitGenome), one task each. The other models are searched against the
- * whole genome, --refineSearchBatch models per task. The parts hold whole sequences and are searched with the size of
- * the whole genome (nhmmer -Z), so the hits are the same, up to the small changes nhmmer also shows when the sequences
- * of a genome are in another order (0.1 bit or one base at the end of a few hits). MergeParts.py puts the tables of the
- * parts together where they are read.
+ * whole genome, --refineSearchBatch models per task. The parts give the hits of a search of the whole genome: they hold
+ * whole sequences, are searched with the size of the whole genome (nhmmer -Z), and are cut and padded so that nhmmer
+ * reads their sequences in the same blocks (SplitGenome.py). This needs --cpu 1 or more. MergeParts.py puts the tables of
+ * the parts together where they are read.
  */
 
 //Are long models searched against parts of the genome? (an FM-index is one file, and is not split)

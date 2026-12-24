@@ -80,6 +80,10 @@ are unchanged. New command line options are listed in the README under
 - **Retry ladder.** A failed round restarts from the last good model with a wider flank,
   more copies and a lower bit score; a side stops after `--maxRetries` failures in a
   row. Failed attempts are kept as `Failed_RoundNN_RetryN` for inspection.
+- **No model is searched against the genome twice.** Both sides start from the same model,
+  and a retry starts again from the model of the round before. Such a round now uses the
+  hits of the first search (`05_CurrentConsensi.<Side>.RoundNN.Extended.tblout`, kept next to
+  the model). The hits, and so the results, are the same.
 - **Genome-anchored stop rule** (`utils/AnchoredSupport.py`). Each round searches the
   genome with its new bases joined to the model's outer `--anchorLength` bases. Of the
   copies spanning the `--anchorSpan` anchor bases next to the new bases, at least

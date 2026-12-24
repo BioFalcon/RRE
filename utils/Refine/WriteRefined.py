@@ -5,12 +5,12 @@ Usage: WriteRefined.py --rounds <n> --models <dir> --cols <dir> --tables <dir> -
   --models   the model of the last round of every repeat: <Repeat>/<Repeat>.hmm, .Consensus.fa, .stk, .aln.fa,
              .RFclean.aln.fa, .support.tsv (BuildModel.sh)
   --cols     <Repeat>.r<round>.cols.tsv of every model built, all rounds (BuildModel.sh)
-  --tables   ladders.tsv, merge.tsv, merge_pairs.tsv, merge_blocked.tsv, joined.tsv, sets_r<round>.tsv (NextSets.py, the
+  --tables   ladders.tsv, merge.tsv, merge_pairs.tsv, merge_blocked.tsv, rejoin.tsv (LadderRejoin.py), joined.tsv, sets_r<round>.tsv (NextSets.py, the
              competition of each round), final.tsv, final_passes.tsv and final_won.tsv (FinalCompetition.py)
   --hits     <Repeat>.tbl.gz, the final genome search of every model (nhmmer --tblout)
 
 Writes <outDir>/Refinement/:
-  the tables above, and
+  the tables above, rejoined/<Repeat>.rejoined.stk and .hmm (the ladder models that were re-joined, in their new order), and
   rounds.tsv         one line per repeat in the loop and round (0 .. <n>; the last one is the final search): the set
                      and the model of the round, the competition of the round (for the last round the final
                      competition), and the change against the round before: consensus_change (share of the ladder
@@ -38,9 +38,14 @@ N = a.rounds
 R = os.path.join(a.outDir, "Refinement"); os.makedirs(R, exist_ok=True)
 DONE = os.path.join(R, "DONE")
 if os.path.exists(DONE): os.remove(DONE)
-for f in ("ladders.tsv", "ladders.consensus.fa", "merge.tsv", "merge_pairs.tsv", "merge_blocked.tsv", "joined.tsv", "final.tsv", "final_passes.tsv", "final_won.tsv"):
+for f in ("ladders.tsv", "ladders.consensus.fa", "merge.tsv", "merge_pairs.tsv", "merge_blocked.tsv", "rejoin.tsv", "joined.tsv", "final.tsv", "final_passes.tsv", "final_won.tsv"):
     if os.path.exists(os.path.join(a.tables, f)): shutil.copyfile(os.path.join(a.tables, f), os.path.join(R, f))
 ladders = table(os.path.join(a.tables, "ladders.tsv")); merge = table(os.path.join(a.tables, "merge.tsv"))
+# ladder models re-joined before the rounds (LadderRejoin.py): their alignments and models, and their new length
+rejoined = {m: r for m, r in (table(os.path.join(a.tables, "rejoin.tsv")) if os.path.exists(os.path.join(a.tables, "rejoin.tsv")) else {}).items()
+            if r.get("status") == "ladder re-joined"}
+for f in glob.glob(os.path.join(a.tables, "*.rejoined.*")):
+    os.makedirs(os.path.join(R, "rejoined"), exist_ok=True); shutil.copyfile(f, os.path.join(R, "rejoined", os.path.basename(f)))
 final = table(os.path.join(a.tables, "final.tsv"))
 loop = sorted((m for m, v in merge.items() if v["status"] == "kept"), key=natural)
 
@@ -146,7 +151,7 @@ with open(os.path.join(R, "repeats.tsv"), "w") as o:
     for m in sorted(ladders, key=natural):
         f = final.get(m, {}); c = cols.get((m, N), {})
         st = "refined" if m in kept else "merged" if merge.get(m, {}).get("status") == "merged" else "dropped" if m in final and c else "no model"
-        o.write("\t".join(map(str, [m, st, ladders[m].get("match_columns_after", "NA"), c.get("model_columns", "NA") if st in ("refined", "dropped") else "NA",
+        o.write("\t".join(map(str, [m, st, rejoined[m]["new_columns"] if m in rejoined else ladders[m].get("match_columns_after", "NA"), c.get("model_columns", "NA") if st in ("refined", "dropped") else "NA",
                                     f.get("joined_sequences_won", "NA"), f.get("hits_won", "NA"), why.get(m, "")])) + "\n")
 with open(os.path.join(R, "Refined.hmm"), "w") as h, open(os.path.join(R, "Refined.consensus.fa"), "w") as c:
     for m in kept:

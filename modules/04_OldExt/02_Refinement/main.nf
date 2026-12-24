@@ -127,6 +127,7 @@ process prepareLadders {
 
     output:
     path("ladders/*.hmm"), emit: Ladders
+    path("alignments/*.stk"), emit: Alignments
     path("seeds/*.fa")   , emit: Seeds
     path("{ladders.tsv,ladders.consensus.fa,merge.tsv,merge_pairs.tsv,merge_blocked.tsv}"), emit: Tables
 
@@ -190,6 +191,33 @@ process searchModels {
         gzip -c \${n}.tbl > tbl/\${n}${Part}.tbl.gz
         rm \${n}.tbl
     done
+    """
+}
+
+//Ladder models that went around a circular element (an LTR seed: its two arms are the two ends of the same internal
+//region) are re-joined; the genome is then searched again with them (searchModels). Every other ladder model and its
+//hits pass unchanged (Rejoin.sh; the hits of a ladder model searched against the parts of the genome as one table)
+process rejoinLadders {
+    label "RRE_Refinement"
+
+    input:
+    path(Tables, stageAs: 'parts_in/*')
+    path(Ladders, stageAs: 'ladders_in/*')
+    path(Alignments, stageAs: 'alignments/*')
+    path(Utils)
+
+    output:
+    path("ladders/*.hmm"), emit: Ladders
+    path("tbl/*.tbl.gz") , emit: Tables, optional: true
+    path("search/*.hmm") , emit: Search, optional: true
+    path("rejoined/*.rejoined.{stk,hmm}"), emit: Rejoined, optional: true
+    path("rejoin.tsv")   , emit: Table
+
+    script:
+    """
+    python3 ${Utils}/MergeParts.py --tables parts_in --out tbl_in
+    bash ${Utils}/Rejoin.sh tbl_in ladders_in alignments ${params.hmmEValue} ${params.refineRejoin ? 1 : 0} \\
+        ${params.refineRejoinShare} ${params.refineRejoinPairs}
     """
 }
 

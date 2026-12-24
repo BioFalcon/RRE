@@ -51,6 +51,8 @@ def helpMessage() {
                           their genome copies; 0 to 5, 0 skips it (default:5)
   --refineMinWon          Min. joined sequences a model must win: under it, it goes back to its seed sequences
                           in the next round and is dropped in the final competition (default:10)
+  --refineRejoin          Re-join ladder models that went around a circular element: an LTR seed whose two
+                          arms are the two ends of the same internal region and overlap (default:true)
   --refineSearchBatch     Models per genome search task of the refinement (default:1, every model on its own)
   --refineSearchParts     Long models are searched against this many parts of the genome, one task each; the hits
                           are the same (default:8; 1: no parts)
@@ -125,6 +127,9 @@ params.refineMergeWindowIdentity   = 90     //    is under this % identity
 params.refineJoinGap               = 1000   //Hits of a ladder model within this many bp are parts of one copy
 params.refineJoinSlack             = 20     //... if the next hit starts on the ladder not more than this before the end of the hit before it
 params.refineJoinMaxLength         = 3      //... and the joined sequence is not longer than this x the ladder (0: no limit)
+params.refineRejoin                = true   //Re-join ladder models that went around a circular element (an LTR seed whose two arms overlap)
+params.refineRejoinShare           = 0.1    //... when this share of the hits of an arm are directly followed by a hit of the other arm, the wrong way round
+params.refineRejoinPairs           = 20     //... and there are at least this many such pairs of hits
 params.refineSearchBatch           = 1      //Models per genome search task (1: every model its own task)
 params.refineSearchParts           = 8      //Long models are searched against this many parts of the genome, one task each (1: no parts;
                                             //only with --hmmerIndex fasta)

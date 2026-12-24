@@ -167,6 +167,20 @@ are unchanged. New command line options are listed in the README under
   256 GB), instead of keeping the model of the round before without an error. Only a
   build that fails on its data keeps the older model. If no model can be built in a round
   the run stops with an error instead of ending without results.
+- **Ladder models that went around a circular element are re-joined** (`--refineRejoin`,
+  default true; `utils/Refine/LadderRejoin.py`, `Rejoin.sh`, steps `rejoinLadders` and
+  `searchRejoined` between the search with the ladder models and the joined sequences). When the seed is the LTR of
+  an LTR element, the left arm is the end of the internal region and the right arm its
+  start; with enough extension rounds they overlap and the model holds part of the internal
+  region twice, in the order internal end, LTR, internal start. Trigger: in the genome,
+  hits of the right arm are directly followed by hits of the left arm (`--refineRejoinPairs`
+  pairs, `--refineRejoinShare` of the hits of the rarer arm). Joint: the same-strand match
+  between the arms in the self-alignment of the ladder consensus, which has to agree with
+  the distance the hit pairs go back. A model whose repeated ends are where its copies
+  start (an LTR at both ends) is left as it is. A re-joined ladder starts where its hits
+  start most (the LTR), is searched again, and replaces the old one from then on;
+  `Refinement/rejoin.tsv` has one line per ladder model, `Refinement/rejoined/` the
+  re-joined ladder models.
 - **A repeat that keeps failing is left out** instead of stopping the run: the extension
   (`RRE_Extension`, three retries instead of ten) and the final model (`RRE_FinalModel`)
   ignore the error after their retries. Their tasks are tagged with the repeat, so the

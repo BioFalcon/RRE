@@ -10,12 +10,13 @@
 #
 #Usage: Ladders.sh <dir with <Repeat>.stk and <Repeat>.hmm> <dir with the seed alignments, <Repeat>.stk> <trim 0|1>
 #                  <identity> <coverage> <window> <window identity> <CPUs>
-#Writes, in the current directory: ladders/<Repeat>.hmm and seeds/<Repeat>.fa (models kept), ladders.tsv (the trim of
+#Writes, in the current directory: ladders/<Repeat>.hmm, alignments/<Repeat>.stk (the alignment of that model, a link)
+#and seeds/<Repeat>.fa (models kept), ladders.tsv (the trim of
 #every model), ladders.consensus.fa, merge.tsv, merge_pairs.tsv, merge_blocked.tsv, kept.txt
 set -uo pipefail
 Final=$1; Seeds=$2; Trim=$3; Identity=$4; Coverage=$5; Window=$6; WindowId=$7; CPU=$8
 S=$(dirname $(realpath $0))
-mkdir -p trim all ladders seeds blast
+mkdir -p trim all ladders seeds blast alignments
 printf "model\tmatch_columns\tleft_trimmed\tright_trimmed\tmatch_columns_after\tcopies\tcopies_after\tstatus\n" > ladders.tsv
 > ladders.consensus.fa
 for h in $(ls ${Final}/*.hmm | sort -V);do
@@ -52,6 +53,8 @@ python3 ${S}/LadderMerge.py ladders.consensus.fa blast/blast.tsv . ${Identity} $
 
 for n in $(cat kept.txt);do
     cp all/${n}.hmm ladders/${n}.hmm
+    if [ -s trim/${n}.stk ] && [ "$(awk -F'\t' -v n=${n} '$1 == n {print $8}' ladders.tsv)" == "trimmed" ];then ln -s $(realpath trim/${n}.stk) alignments/${n}.stk
+    elif [ -s ${Final}/${n}.stk ];then ln -s $(realpath ${Final}/${n}.stk) alignments/${n}.stk; fi
     if [ -s ${Seeds}/${n}.stk ];then python3 ${S}/SeedSequences.py ${Seeds}/${n}.stk seeds/${n}.fa || exit 1; fi
     [ -s seeds/${n}.fa ] || { echo "ERROR: no seed sequences for ${n}"; exit 1; }
 done

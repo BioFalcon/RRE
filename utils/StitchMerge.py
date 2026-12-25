@@ -43,28 +43,28 @@ def ReadFasta(input):
                 Seqs[-1].append(line.upper().replace(".", "-"))
     return Names, ["".join(x) for x in Seqs]
 
-def Consensus(Seqs, minOcc=0.5):
+def ToArray(Seqs):
+    #One byte per character, one row per sequence
+    return np.frombuffer("".join(Seqs).encode("ascii"), dtype=np.uint8).reshape(len(Seqs), len(Seqs[0]))
+
+def Consensus(Aln, minOcc=0.5):
     #Majority-rule consensus over residues, one character per column: N where there are no bases or a tie,
     #'-' where fewer than minOcc of the rows spanning the column (from their first to last base) have a base
-    Aln = np.array([list(s) for s in Seqs])
-    IsBase = np.isin(Aln, list("ACGTN"))
+    Lookup = np.zeros(256, dtype=bool)
+    Lookup[list(b"ACGTN")] = True
+    IsBase = Lookup[Aln]
     Ncol = Aln.shape[1]
-    First = np.where(IsBase.any(axis=1), IsBase.argmax(axis=1), Ncol)
-    Last = np.where(IsBase.any(axis=1), Ncol - 1 - IsBase[:, ::-1].argmax(axis=1), -1)
-    Cols = np.arange(Ncol)
-    Spanning = ((First[:, None] <= Cols) & (Last[:, None] >= Cols)).sum(axis=0)
-    Bases = IsBase.sum(axis=0)
-    Counts = np.stack([(Aln == b).sum(axis=0) for b in "ACGT"])
+    HasBase = IsBase.any(axis=1)
+    First = IsBase.argmax(axis=1)[HasBase]
+    Last = Ncol - 1 - IsBase[:, ::-1].argmax(axis=1)[HasBase]
+    Spanning = np.cumsum(np.bincount(First, minlength=Ncol + 1) - np.bincount(Last + 1, minlength=Ncol + 1))[:Ncol]
+    Bases = np.count_nonzero(IsBase, axis=0)
+    Counts = np.stack([np.count_nonzero(Aln == b, axis=0) for b in b"ACGT"])
     Best = Counts.max(axis=0)
-    Out = []
-    for j in range(Ncol):
-        if Bases[j] == 0 or Bases[j] < minOcc * Spanning[j]:
-            Out.append("-")
-        elif Best[j] == 0 or (Counts[:, j] == Best[j]).sum() > 1:
-            Out.append("N")
-        else:
-            Out.append("ACGT"[Counts[:, j].argmax()])
-    return "".join(Out)
+    Out = np.frombuffer(b"ACGT", dtype=np.uint8)[Counts.argmax(axis=0)]
+    Out[(Best == 0) | ((Counts == Best).sum(axis=0) > 1)] = ord("N")
+    Out[(Bases == 0) | (Bases < minOcc * Spanning)] = ord("-")
+    return Out.tobytes().decode("ascii")
 
 def Supported(Cons):
     #Consensus without the unsupported columns, and the column of each of its positions
@@ -84,14 +84,22 @@ def AlignEdge(a, b):
     M[0, 0] = 0
     X[1:, 0] = 0
     Y[0, 1:] = 0
-    for i in range(1, n + 1):
-        ai = a[i - 1]
-        for j in range(1, m + 1):
-            bj = b[j - 1]
-            s = 0 if ai == "N" or bj == "N" else (MATCH if ai == bj else MISMATCH)
-            M[i, j] = s + max(M[i - 1, j - 1], X[i - 1, j - 1], Y[i - 1, j - 1])
-            X[i, j] = max(M[i - 1, j] + GAPOPEN, X[i - 1, j] + GAPEXT, Y[i - 1, j] + GAPOPEN)
-            Y[i, j] = max(M[i, j - 1] + GAPOPEN, Y[i, j - 1] + GAPEXT, X[i, j - 1] + GAPOPEN)
+    A, B = np.frombuffer(a.encode("ascii"), dtype=np.uint8), np.frombuffer(b.encode("ascii"), dtype=np.uint8)
+    #One antidiagonal (i + j = d) at a time: its cells depend only on the two before it. Cell (i, d - i) is
+    #element d + i * m of the flattened matrix.
+    FM, FX, FY = M.ravel(), X.ravel(), Y.ravel()
+    def Diagonal(d, lo, hi):
+        return slice(d + lo * m, d + hi * m + 1, m)
+    for d in range(2, n + m + 1) if n and m else ():
+        lo, hi = max(1, d - m), min(n, d - 1)
+        Ai, Bj = A[lo - 1:hi], B[d - hi - 1:d - lo][::-1]
+        S = np.where(Ai == Bj, MATCH, MISMATCH)
+        S[(Ai == ord("N")) | (Bj == ord("N"))] = 0
+        Here = Diagonal(d, lo, hi)
+        Both, Up, Back = Diagonal(d - 2, lo - 1, hi - 1), Diagonal(d - 1, lo - 1, hi - 1), Diagonal(d - 1, lo, hi)
+        FM[Here] = S + np.maximum(np.maximum(FM[Both], FX[Both]), FY[Both])
+        FX[Here] = np.maximum(np.maximum(FM[Up], FY[Up]) + GAPOPEN, FX[Up] + GAPEXT)
+        FY[Here] = np.maximum(np.maximum(FM[Back], FX[Back]) + GAPOPEN, FY[Back] + GAPEXT)
 
     #Best end in the last round position
     Ends = np.stack([M[n], X[n], Y[n]])
@@ -161,9 +169,9 @@ def main():
         if Side == "Right":
             MCalls = MCalls[::-1]
     except (OSError, ValueError):
-        MCalls = Consensus(MSeqs)
+        MCalls = Consensus(ToArray(MSeqs))
     MCons, MPos = Supported(MCalls)
-    RCons, RPos = Supported(Consensus(RSeqs))
+    RCons, RPos = Supported(Consensus(ToArray(RSeqs)))
 
     #Only the edge of the merged model can overlap the round
     Window = min(len(MCons), len(RCons) + 300)
@@ -196,11 +204,11 @@ def main():
     MIdx = np.array([-1 if q is None else q for r, q in Columns])
     RIdx = np.array([-1 if r is None else r for r, q in Columns])
 
-    def Place(s, Idx):
-        Row = np.array(list(s) + ["-"])
-        return "".join(Row[Idx])
+    def Place(Seqs, Idx):
+        #Column -1 is an added column of gaps
+        return ToArray([s + "-" for s in Seqs])[:, Idx]
 
-    Rows = [Place(s, MIdx) for s in MSeqs] + [Place(s, RIdx) for s in RSeqs]
+    Rows = np.concatenate([Place(MSeqs, MIdx), Place(RSeqs, RIdx)])
 
     #A column present in both blocks is called from all rows; one present in only one block keeps that
     #block's call: the other block has only gaps there because its alignment holds match columns only
@@ -210,12 +218,12 @@ def main():
                     for j, (r, q) in enumerate(Columns))
 
     if Side == "Right":
-        Rows = [s[::-1] for s in Rows]
+        Rows = Rows[:, ::-1]
         Calls = Calls[::-1]
 
     with open(Output + ".aln.fa", "w") as fh:
         for n, s in zip(MNames + RNames, Rows):
-            fh.write(">" + n + "\n" + s + "\n")
+            fh.write(">" + n + "\n" + s.tobytes().decode("ascii") + "\n")
 
     with open(Output + ".Columns.txt", "w") as fh:
         fh.write(Calls + "\n")

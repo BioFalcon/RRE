@@ -206,6 +206,8 @@ are unchanged. New command line options are listed in the README under
   round to the accumulated alignment could place the new block at the wrong end and
   duplicate part of the element. Each round's consensus is now aligned to the edge of
   the merged consensus and its match columns placed along that alignment.
+  The alignment is computed one antidiagonal at a time and the merged rows are built as
+  arrays: same output on 300 rounds of a finished run, in a tenth of the time.
 - **Genome-wide refinement of the final model** (replaced, see "Refinement of the models" above) (`utils/RefineModel.sh`,
   `--refineIterations`, default 8). The merged model is searched against the genome,
   the hits aligned back with hmmalign, match columns reset by occupancy and the model

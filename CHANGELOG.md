@@ -163,6 +163,10 @@ are unchanged. New command line options are listed in the README under
   steps before and after them 50, one after the other. A repeat that fails does not stop the
   others of its task: the task is run again for the ones that are not finished, and after the
   last attempt only the failing repeat is left out. The results are the same.
+- **The short steps ask for less on genomes up to 600 MB**: 15 min and 2 to 12 GB in the first
+  attempt instead of 1 h and 5 to 16 GB, and fewer CPUs, going by the longest time and the peak
+  memory on a 246 Mb genome. They then start sooner in a busy queue. The next attempts ask for
+  what they did before. `indexGenome` and `makeCurationReport` are now retried as well.
 - **Results**: `RefinedModel/` of each repeat kept (as before, plus `.rounds.tsv`), and
   `Results/Refinement/` with the refined models of the run and the tables of the stage
   (`rounds.tsv` and `round_summary.tsv` show whether the models settled). Repeats merged,

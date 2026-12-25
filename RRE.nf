@@ -53,8 +53,10 @@ def helpMessage() {
                           in the next round and is dropped in the final competition (default:10)
   --refineRejoin          Re-join ladder models that went around a circular element: an LTR seed whose two
                           arms are the two ends of the same internal region and overlap (default:true)
-  --refineSearchBatch     Models per genome search task of the refinement (default:1, every model on its own)
-  --refineSearchParts     Long models are searched against this many parts of the genome, one task each; the hits
+  --refineSearchMinutes   Genome searches of the refinement are packed into tasks of about this long (default:10;
+                          0: every search a task of its own)
+  --extensionBatch        Repeats per extension task, one after the other (default:5)
+  --refineSearchParts     Long models are searched against this many parts of the genome, side by side; the hits
                           are the same (default:8; 1: no parts)
   (further --refine* options: README.md)
   
@@ -130,8 +132,11 @@ params.refineJoinMaxLength         = 3      //... and the joined sequence is not
 params.refineRejoin                = true   //Re-join ladder models that went around a circular element (an LTR seed whose two arms overlap)
 params.refineRejoinShare           = 0.1    //... when this share of the hits of an arm are directly followed by a hit of the other arm, the wrong way round
 params.refineRejoinPairs           = 20     //... and there are at least this many such pairs of hits
-params.refineSearchBatch           = 1      //Models per genome search task (1: every model its own task)
-params.refineSearchParts           = 8      //Long models are searched against this many parts of the genome, one task each (1: no parts;
+params.extensionBatch              = 5      //Repeats per extension task, one after the other (the shorter steps before and after it: 5 to 10 times as many)
+params.refineSearchMinutes         = 10     //Genome searches are packed into tasks of about this long, estimated for HMMER 3.4 (0: every search a task of its own)
+params.refineSearchSpeed           = 1      //... speed of the nhmmer that is used, relative to HMMER 3.4 (for a faster build)
+params.refineSearchBatch           = ""     //Removed: use --refineSearchMinutes
+params.refineSearchParts           = 8      //Long models are searched against this many parts of the genome, side by side (1: no parts;
                                             //only with --hmmerIndex fasta)
 params.refineSplitLoad             = 5e11   //... a model is long if its columns x the bases of the genome reach this (2,000 columns at 250 Mb)
 params.refineBuildBatch            = 10     //Models per build task
@@ -188,6 +193,8 @@ if ( !params.Genome){
     exit 1, helpMessage() + "--rfAll and --rfFromOccupancy are only used with --AncientMode !!!"
 } else if ( !("${params.refineRounds}" ==~ /[0-5]/) ){
     exit 1, helpMessage() + "--refineRounds must be a whole number from 0 (no refinement) to 5 !!!"
+} else if ( "${params.refineSearchBatch}" != "" ){
+    exit 1, "--refineSearchBatch is no longer an option: use --refineSearchMinutes (0: every search a task of its own)"
 } else if ( "${params.refineIterations}" != "" ){
     exit 1, "--refineIterations is no longer an option: the refinement of each model on its own was replaced by the refinement of " +
             "all models of the run together. Use --refineRounds (0 to 5, default 5; 0 skips the refinement) !!!"
@@ -373,8 +380,17 @@ workflow RRE{
     //Central Extension
     //////////////////////////////////////////////
     //AncientMode has no central extension: the seed's model is handed to both sides
+    //Repeats of the tasks of the steps that take one repeat after the other: in AncientMode --extensionBatch per task
+    //(the same batches when the run is resumed). The names are dealt out in turn, so that the first ones, often the
+    //largest families, do not share a task
+    def batches = { ch, n ->
+        n <= 1 ? ch.map { [ it ] } : ch.toSortedList().flatMap { L ->
+            def B = Math.ceil( L.size() / n ) as int
+            (0..<B).collect { b -> (0..<L.size()).findAll { i -> i % B == b }.collect { i -> L[i] } } } }
+    def Batch = params.AncientMode ? params.extensionBatch as int : 1
+
     if ( params.AncientMode ){
-    centralExtension( ConsensusSelection,
+    centralExtension( batches( ConsensusSelection.map { it.text.trim() }, 10 * Batch ),
                           HMMROut,
                           outDir,
                           SeedAln
@@ -401,7 +417,8 @@ workflow RRE{
         RREScript = RREOLDScript
     }
 
-    recursiveExtension( centralExtension.out.AllSides,
+    def Extend = params.AncientMode ? centralExtension.out.AllSides.flatten().map { it.name } : centralExtension.out.AllSides.map { it[0] }
+    recursiveExtension( batches( Extend, Batch ),
                         HMMRDB,
                         FAIndex,
                         outDir,
@@ -417,25 +434,29 @@ workflow RRE{
     //////////////////////////////////////////////
     //Final model of each repeat before refinement, WorkDir/<Repeat>/FinalModel: the merge of its extension rounds
     if ( params.AncientMode ){
-    buildFinalModel( recursiveExtension.out,
+    buildFinalModel( batches( recursiveExtension.out.flatten().map { it.name }, 5 * Batch ),
                     outDir,
                     RefineScript )
 
     //Refinement, on all repeats of the run together: they compete for their genome copies in --refineRounds rounds.
     //Writes WorkDir/<Repeat>/RefinedModel of the repeats it keeps, and Refinement/ with its tables
     if ( "${params.refineRounds}" != "0" ){
-        REFINE( buildFinalModel.out.Model,
+        def byName = { f -> tuple( f.name.replaceAll( /\.(stk|hmm)$/, '' ), f ) }
+        Finals = buildFinalModel.out.Alignments.flatten().map( byName )
+                                .join( buildFinalModel.out.Models.flatten().map( byName ) )
+                                .join( buildFinalModel.out.Seeds.flatten().map( byName ) )
+        REFINE( Finals,
                     HMMRDB,
                     Genome,
                     FAIndex,
                     outDir )
-        Refined = buildFinalModel.out.Check.combine( REFINE.out.Done.ifEmpty( "none" ) ).map { tuple( it[0], it[1] ) }
+        Refined = buildFinalModel.out.Check.flatten().combine( REFINE.out.Done.ifEmpty( "none" ) ).map { it[0].name }
     } else {
-        Refined = buildFinalModel.out.Check
+        Refined = buildFinalModel.out.Check.flatten().map { it.name }
     }
 
     //Report of the alignment cleaning in each extension round and of the columns of the refined model: WorkDir/<Repeat>/Report
-    makeCurationReport( Refined,
+    makeCurationReport( batches( Refined, 10 * Batch ),
                         outDir,
                         ReportScript )
     }
@@ -444,7 +465,7 @@ workflow RRE{
     //Polishing
     //////////////////////////////////////////////
     if ( !params.AncientMode ){
-    polishModels( recursiveExtension.out ,
+    polishModels( recursiveExtension.out.flatten().map { tuple( it.name, it ) } ,
                 outDir,
                 CoverageScript,
                 CurateScript,

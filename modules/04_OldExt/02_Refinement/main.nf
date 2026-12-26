@@ -1,15 +1,16 @@
 process buildFinalModel {
     label "RRE_FinalModel"
-    tag "${RepeatID}"
 
     input:
-    tuple val(RepeatID), path(MergeCHECK)
+    val(RepeatIDs)          //--extensionBatch repeats per task
     path(outDir)
     path(RefineScript)
 
     output:
-    tuple val(RepeatID), path("REFINE.CHECK"), emit: Check
-    tuple val(RepeatID), path("ladder/${RepeatID}.stk"), path("ladder/${RepeatID}.hmm"), path("seed/${RepeatID}.stk"), optional: true, emit: Model
+    path("done/*")      , emit: Check                   //<Repeat>: its REFINE.CHECK
+    path("ladder/*.stk"), emit: Alignments, optional: true
+    path("ladder/*.hmm"), emit: Models    , optional: true
+    path("seed/*.stk")  , emit: Seeds     , optional: true
 
     script:
     """
@@ -19,11 +20,16 @@ process buildFinalModel {
     #The refinement itself is a stage of its own, on all repeats of the run together (REFINE, loop.nf); it writes
     #RefinedModel/ of the repeats it keeps. This step hands it the final model (alignment and HMM) and the seed alignment.
 
+    mkdir -p done
+    FinalModel() (
+    set -e
+    Repeat=\$1
+
     #Save nf directory into a variable
     oldWorkDir=\$(pwd)
 
     #Move to new WorkDir
-    cd ${outDir}/WorkDir/${RepeatID}
+    cd ${outDir}/WorkDir/\${Repeat}
     mkdir -p ./FinalModel
     cd ./FinalModel
 
@@ -45,27 +51,27 @@ process buildFinalModel {
 
     if [ ! -f ./REFINE.CHECK ];then
         #Start clean: a previous attempt may have been killed halfway (older runs also kept Iterations/ here)
-        rm -rf ./${RepeatID}.* ./Build ./Iterations ./NOT_REFINED.txt ./SEED_ONLY.txt
+        rm -rf ./\${Repeat}.* ./Build ./Iterations ./NOT_REFINED.txt ./SEED_ONLY.txt
         Reason=""
 
         ##Final model
         if [ -z "\${Source}" ];then
             Reason="No merged model nor seed model"
         else
-            cp \${Source} ./${RepeatID}.aln.fa
+            cp \${Source} ./\${Repeat}.aln.fa
             if [ \${Source} == ../Merge/Merge.aln.fa ];then
-                if [ -f ../Merge/Merge.Columns.txt ];then cp ../Merge/Merge.Columns.txt ./${RepeatID}.Columns.txt; fi
+                if [ -f ../Merge/Merge.Columns.txt ];then cp ../Merge/Merge.Columns.txt ./\${Repeat}.Columns.txt; fi
             else
                 echo "Neither side extended: the final model is the seed model" | tee ./SEED_ONLY.txt
-                grep -v ">" \${Seed}.consensus.fa | tr -d '\\n' | tr 'acgtn' 'ACGTN' > ./${RepeatID}.Columns.txt
-                echo >> ./${RepeatID}.Columns.txt
+                grep -v ">" \${Seed}.consensus.fa | tr -d '\\n' | tr 'acgtn' 'ACGTN' > ./\${Repeat}.Columns.txt
+                echo >> ./\${Repeat}.Columns.txt
             fi
             Status=0
             bash \${oldWorkDir}/${RefineScript} \\
-                -a ./${RepeatID}.aln.fa \\
-                -o ./${RepeatID} \\
+                -a ./\${Repeat}.aln.fa \\
+                -o ./\${Repeat} \\
                 -W ./Build \\
-                -n ${RepeatID} \\
+                -n \${Repeat} \\
                 -t ${task.cpus} \\
                 -I 0 \\
                 -Q ${params.rfMinOcc} || Status=\$?
@@ -74,7 +80,7 @@ process buildFinalModel {
                 exit \${Status}
             elif [ \${Status} -ne 0 ];then
                 Reason="The final model could not be built (exit \${Status}), see the log of the buildFinalModel step"
-                rm -rf ./${RepeatID}.*
+                rm -rf ./\${Repeat}.*
             else
                 rm -rf ./Build
             fi
@@ -86,7 +92,7 @@ process buildFinalModel {
         fi
 
         if [ -n "\${Reason}" ];then
-            if [ -f ./${RepeatID}.hmm ];then
+            if [ -f ./\${Repeat}.hmm ];then
                 echo "\${Reason}; the final model is not refined" | tee ./NOT_REFINED.txt
             else
                 echo "\${Reason}; there is no final model" | tee ./NOT_REFINED.txt
@@ -99,15 +105,27 @@ process buildFinalModel {
 
     #For the refinement: the final model and the seed alignment of the repeat (copies, so that the stage does not
     #depend on files that a later run rewrites)
-    if [ ${params.refineRounds} -gt 0 ] && [ -s ./${RepeatID}.hmm ] && [ -s ./${RepeatID}.stk ] && [ -s ../Central/Family_00/Round_01/Seed.stk ];then
+    if [ ${params.refineRounds} -gt 0 ] && [ -s ./\${Repeat}.hmm ] && [ -s ./\${Repeat}.stk ] && [ -s ../Central/Family_00/Round_01/Seed.stk ];then
         mkdir -p \${oldWorkDir}/ladder \${oldWorkDir}/seed
-        cp ./${RepeatID}.stk ./${RepeatID}.hmm \${oldWorkDir}/ladder/
-        cp ../Central/Family_00/Round_01/Seed.stk \${oldWorkDir}/seed/${RepeatID}.stk
+        cp ./\${Repeat}.stk ./\${Repeat}.hmm \${oldWorkDir}/ladder/
+        cp ../Central/Family_00/Round_01/Seed.stk \${oldWorkDir}/seed/\${Repeat}.stk
     fi
 
     #Link results to oldDir
-    ln -s \$( realpath ./REFINE.CHECK ) \${oldWorkDir}/
-    cd \${oldWorkDir}
+    ln -s \$( realpath ./REFINE.CHECK ) \${oldWorkDir}/done/\${Repeat}
+    )
+
+    #A repeat that fails (killed: out of memory) is run again, with more memory. One that still fails in the last attempt
+    #is left out, the others go on
+    Failed=0
+    for Repeat in ${RepeatIDs.join(' ')};do
+        set +e
+        FinalModel \${Repeat}
+        Status=\$?
+        set -e
+        if [ \${Status} -ne 0 ];then echo "The final model of \${Repeat} failed (exit \${Status})"; Failed=1; fi
+    done
+    if [ \${Failed} -eq 1 ] && [ ${task.attempt} -le ${task.maxRetries} ];then exit 1; fi
     """
 }
 
@@ -157,8 +175,8 @@ process splitGenome {
     """
 }
 
-//Genome search with models, each model on its own: one task per model (or per --refineSearchBatch models), and for a
-//long model one task per part of the genome, so that the searches of a round run side by side (search.nf)
+//Genome search with models, each model on its own, one after the other (search.nf packs them into tasks of about the
+//same time): the whole genome, or for long models one part of it
 process searchModels {
     label "RRE_Refinement"
     tag "${What}"

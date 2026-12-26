@@ -2,12 +2,12 @@ process makeCurationReport {
     label "preprosessing_low"
 
     input:
-    tuple val(RepeatID), path(RefineCHECK)
+    val(RepeatIDs)          //--extensionBatch per task
     path(outDir)
     path(ReportScript)
 
     output:
-    tuple val(RepeatID), path("REPORT.DONE")
+    path("REPORT.DONE")
 
     script:
     """
@@ -17,11 +17,13 @@ process makeCurationReport {
     #agreement with the consensus, deletions, call margin, where copies start and end) and the same metrics for the
     #merged alignment and each refinement iteration, overlaid. Quick, so it is made again whenever the step runs.
     #A failed report does not stop the run.
-    mkdir -p ${outDir}/WorkDir/${RepeatID}/Report
-    python3 ${ReportScript} \\
-        --workdir ${outDir}/WorkDir/${RepeatID} \\
-        --out ${outDir}/WorkDir/${RepeatID}/Report/${RepeatID} \\
-        || echo "The curation report of ${RepeatID} could not be made (exit \$?)"
+    for Repeat in ${RepeatIDs.join(' ')};do
+        mkdir -p ${outDir}/WorkDir/\${Repeat}/Report
+        python3 ${ReportScript} \\
+            --workdir ${outDir}/WorkDir/\${Repeat} \\
+            --out ${outDir}/WorkDir/\${Repeat}/Report/\${Repeat} \\
+            || echo "The curation report of \${Repeat} could not be made (exit \$?)"
+    done
     > ./REPORT.DONE
     """
 }

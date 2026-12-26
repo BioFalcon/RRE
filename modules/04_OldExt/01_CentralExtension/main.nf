@@ -2,13 +2,13 @@ process centralExtension{
     label "RRE_Extension"
 
     input:
-    file(Consensus)
+    val(RepeatIDs)          //--extensionBatch repeats per task
     file(HMMROut)
     file(outDir)
     file(SeedAln)
 
     output:
-    tuple env(Repeat),file("Central.FINISH.CHECK"), emit:AllSides
+    path("done/*"), emit: AllSides    //<Repeat>: its Central.FINISH.CHECK
 
     script:
     """
@@ -16,8 +16,10 @@ process centralExtension{
     #This step builds that model from the seed's match columns and hands it, with the family's genomic
     #hits, to the recursive extension of each side.
 
-    #Load ID of the repeat into a variable
-    Repeat=\$( cat ${Consensus} )
+    mkdir -p done
+    StartModel() (
+    set -e
+    Repeat=\$1
 
     #Save nf directory into a variable
     oldWorkDir=\$(pwd)
@@ -96,7 +98,8 @@ EOF
     > ./Central.FINISH.CHECK
 
     #Link results to oldDir
-    ln -s \$( realpath ./Central.FINISH.CHECK ) \${oldWorkDir}
-    cd \${oldWorkDir}
+    ln -s \$( realpath ./Central.FINISH.CHECK ) \${oldWorkDir}/done/\${Repeat}
+    )
+    for Repeat in ${RepeatIDs.join(' ')};do StartModel \${Repeat}; done
     """
 }

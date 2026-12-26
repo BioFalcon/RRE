@@ -154,8 +154,19 @@ are unchanged. New command line options are listed in the README under
     drops.
     The joined sequences every kept model won in the last pass are written with their place in
     the genome (`Results/Refinement/final_won.tsv`).
-- **Every genome search of the refinement is its own Nextflow task** (one per model;
-  `--refineSearchBatch`), so the searches of a round run side by side.
+- **Short steps share tasks**, because a task of seconds can wait for minutes to hours in the
+  queue of a cluster, while a low time limit lets the scheduler start it in a gap between
+  others. The genome searches of a round are packed into tasks of about `--refineSearchMinutes`
+  (10, for HMMER 3.4; `--refineSearchSpeed` for a faster build), from an estimate with the
+  columns and sequences of the model and the size of the genome; 0 gives every search its own
+  task. The extension takes `--extensionBatch` (5) repeats per task, the final model 25 and the
+  steps before and after them 50, one after the other. A repeat that fails does not stop the
+  others of its task: the task is run again for the ones that are not finished, and after the
+  last attempt only the failing repeat is left out. The results are the same.
+- **The short steps ask for less on genomes up to 600 MB**: 15 min and 2 to 12 GB in the first
+  attempt instead of 1 h and 5 to 16 GB, and fewer CPUs, going by the longest time and the peak
+  memory on a 246 Mb genome. They then start sooner in a busy queue. The next attempts ask for
+  what they did before. `indexGenome` and `makeCurationReport` are now retried as well.
 - **Results**: `RefinedModel/` of each repeat kept (as before, plus `.rounds.tsv`), and
   `Results/Refinement/` with the refined models of the run and the tables of the stage
   (`rounds.tsv` and `round_summary.tsv` show whether the models settled). Repeats merged,
@@ -190,7 +201,7 @@ are unchanged. New command line options are listed in the README under
 - **Long models are searched against parts of the genome** (`--refineSearchParts`, default 8;
   `modules/04_OldExt/02_Refinement/search.nf`). A round waits for its slowest search, and a few
   long, abundant models took far longer than the rest. A model whose match columns times the
-  bases of the genome reach `--refineSplitLoad` (5e11) is searched in one task per part; the
+  bases of the genome reach `--refineSplitLoad` (5e11) is searched part by part, side by side; the
   parts hold whole sequences, get the size of the whole genome (`nhmmer -Z`) and start with Ns
   that keep nhmmer's reading blocks where they are in the whole genome (`SplitGenome.py`), so the
   hits are the same. They are put together where the tables are read (`MergeParts.py`).
